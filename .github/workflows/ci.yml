@@ -26,6 +26,12 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.SKETCH_TEST_APP_ID }}
+          private-key: ${{ secrets.SKETCH_TEST_APP_PRIVATE_KEY }}
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -59,6 +65,12 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.SKETCH_TEST_APP_ID }}
+          private-key: ${{ secrets.SKETCH_TEST_APP_PRIVATE_KEY }}
+
       - name: Run tests
         run: go test ${{ matrix.race }} -timeout 10m ./...
 
@@ -77,6 +89,13 @@ jobs:
 
       - name: Download dependencies
         run: go mod download
+
+      # go mod tidy keeps test-only modules (testify) only while tests are present.
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.SKETCH_TEST_APP_ID }}
+          private-key: ${{ secrets.SKETCH_TEST_APP_PRIVATE_KEY }}
 
       - name: Tidy dependencies
         run: |

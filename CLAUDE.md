@@ -24,6 +24,7 @@ stays cheap to load, not because it is optional.
 | Rendering overlays | Adding an annotation overlay, DOF colouring, the status badge, frame/grid/watermark | `.claude/docs/rendering.md` |
 | External modules | Touching `r3` frames/planes, `units` conversion, or the `param` engine | `.claude/docs/modules.md` |
 | Lean proofs | Anything under `_proofs/`, or a Go function listed in `_proofs/trace.json` | `.claude/docs/proofs.md` |
+| Tests | Adding/renaming/removing a test or `testdata/`, running tests locally, or changing CI test jobs (tests live in private `sketch-test`) | `.claude/docs/testing.md` |
 | Design decisions | Resolving or recording an unsettled design variable | `.claude/docs/open-questions.md` |
 
 ## What this is
