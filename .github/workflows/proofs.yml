@@ -61,6 +61,12 @@ jobs:
           go-version-file: _proofs/go.mod
           cache: false
 
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.SKETCH_TEST_APP_ID }}
+          private-key: ${{ secrets.SKETCH_TEST_APP_PRIVATE_KEY }}
+
       - name: Vet the trace checker
         run: go vet ./...
 

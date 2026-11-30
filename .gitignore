@@ -11,6 +11,14 @@
 # Test binary, built with `go test -c`
 *.test
 
+# Tests live in the private lestrrat-3d/sketch-test repository and are overlaid
+# onto a checkout (see .claude/docs/testing.md). The examples stay public: they
+# are living documentation and the README generator embeds code from them.
+*_test.go
+!/examples/*_test.go
+testdata/
+.private-tests/
+
 # Code coverage profiles and other test artifacts
 *.out
 coverage.*
