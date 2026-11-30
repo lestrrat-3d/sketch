@@ -66,13 +66,14 @@ func replaceEndpoint(l *Line, old, niu *Point) {
 
 // cornerInfo is the contact geometry shared by Fillet and Chamfer: the corner
 // point, unit directions from the corner toward each far endpoint, the
-// available leg lengths, and the corner half-angle.
+// available leg lengths, and the cosine and sine of the corner angle (the sine
+// is non-negative).
 type cornerInfo struct {
 	c          *Point
 	u1x, u1y   float64
 	u2x, u2y   float64
 	len1, len2 float64
-	half       float64
+	cos, sin   float64
 }
 
 // corner analyzes the corner shared by l1 and l2. ok is false when the lines
@@ -97,12 +98,14 @@ func corner(l1, l2 *Line) (cornerInfo, bool) {
 		len1: len1,
 		len2: len2,
 	}
-	cross := ci.u1x*ci.u2y - ci.u1y*ci.u2x
-	if math.Abs(cross) <= epsIntersect { // collinear corner: nothing to round
+	// The explicit float64 conversions forbid fused multiply-add (arm64 fuses
+	// x*y+z, amd64 does not), so the result is the same on every platform.
+	cross := math.Abs(float64(ci.u1x*ci.u2y) - float64(ci.u1y*ci.u2x))
+	if cross <= epsIntersect { // collinear corner: nothing to round
 		return cornerInfo{}, false
 	}
-	dot := ci.u1x*ci.u2x + ci.u1y*ci.u2y
-	ci.half = math.Acos(math.Max(-1, math.Min(1, dot))) / 2
+	ci.cos = float64(ci.u1x*ci.u2x) + float64(ci.u1y*ci.u2y)
+	ci.sin = cross
 	return ci, true
 }
 
@@ -121,18 +124,22 @@ func Fillet(l1, l2 *Line, r float64) (*Arc, bool) {
 	if !ok {
 		return nil, false
 	}
-	t := r / math.Tan(ci.half) // contact distance from the corner along each leg
+	// Contact distance from the corner along each leg is r/tan(θ/2). That is
+	// r(1+cosθ)/sinθ, which needs no trigonometric call: math.Tan is pure Go
+	// and returns 0.9999999999999998 for π/4 on arm64 but 1 on amd64, so a
+	// right-angle fillet would put its contacts one ulp off the legs there.
+	t := r * (1 + ci.cos) / ci.sin
 	if t > ci.len1 || t > ci.len2 {
 		return nil, false
 	}
-	// Center sits on the angle bisector, r/sin(θ/2) from the corner.
-	bx, by := ci.u1x+ci.u2x, ci.u1y+ci.u2y
-	bn := math.Hypot(bx, by)
-	ox := ci.c.X + (bx/bn)*(r/math.Sin(ci.half))
-	oy := ci.c.Y + (by/bn)*(r/math.Sin(ci.half))
+	// The center sits on the angle bisector, r/sin(θ/2) from the corner:
+	// that is (u1+u2) scaled by r/sinθ. Exact for axis-aligned legs.
+	k := r / ci.sin
+	ox := ci.c.X + float64(k*(ci.u1x+ci.u2x))
+	oy := ci.c.Y + float64(k*(ci.u1y+ci.u2y))
 
-	t1 := NewPoint(ci.c.X+t*ci.u1x, ci.c.Y+t*ci.u1y)
-	t2 := NewPoint(ci.c.X+t*ci.u2x, ci.c.Y+t*ci.u2y)
+	t1 := NewPoint(ci.c.X+float64(t*ci.u1x), ci.c.Y+float64(t*ci.u1y))
+	t2 := NewPoint(ci.c.X+float64(t*ci.u2x), ci.c.Y+float64(t*ci.u2y))
 	replaceEndpoint(l1, ci.c, t1)
 	replaceEndpoint(l2, ci.c, t2)
 
@@ -161,8 +168,8 @@ func Chamfer(l1, l2 *Line, d float64) (*Line, bool) {
 	if d > ci.len1 || d > ci.len2 {
 		return nil, false
 	}
-	t1 := NewPoint(ci.c.X+d*ci.u1x, ci.c.Y+d*ci.u1y)
-	t2 := NewPoint(ci.c.X+d*ci.u2x, ci.c.Y+d*ci.u2y)
+	t1 := NewPoint(ci.c.X+float64(d*ci.u1x), ci.c.Y+float64(d*ci.u1y))
+	t2 := NewPoint(ci.c.X+float64(d*ci.u2x), ci.c.Y+float64(d*ci.u2y))
 	replaceEndpoint(l1, ci.c, t1)
 	replaceEndpoint(l2, ci.c, t2)
 	return NewLine(t1, t2), true
