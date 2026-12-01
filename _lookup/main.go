@@ -14,8 +14,10 @@ import (
 
 func main() {
 	var out bytes.Buffer
-	fmt.Fprintln(&out, "# Source lookup index\n")
-	fmt.Fprintln(&out, "From the repository root, generate with `go run ./_lookup` and check with `go run ./_lookup -check`.\n")
+	fmt.Fprintln(&out, "# Source lookup index")
+	fmt.Fprintln(&out)
+	fmt.Fprintln(&out, "From the repository root, generate with `go run ./_lookup` and check with `go run ./_lookup -check`.")
+	fmt.Fprintln(&out)
 	fmt.Fprintln(&out, "| File | Exported declarations |\n|---|---|")
 	var files []string
 	for _, pattern := range []string{"*.go", "geom/*.go", "param/*.go", "sketchtest/*.go"} {
