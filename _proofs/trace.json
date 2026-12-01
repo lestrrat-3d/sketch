@@ -697,7 +697,7 @@
         "A50",
         "A51"
       ],
-      "sha256": "dad39ee18c3b45a354a31282e9d4ef86c2973690bf3ca65caec3558ee9fe4f07"
+      "sha256": "b9c298bd5c597a9626925cd15695fca3b69290fdcbac4abac63de5d9daa10d68"
     },
     {
       "file": "cone_side_arc.go",

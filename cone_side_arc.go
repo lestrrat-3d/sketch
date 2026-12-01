@@ -145,10 +145,9 @@ func (f coneSideForm) arcWedgeSide(arc *Arc) (ConeSide, *big.Rat) {
 	if !ok {
 		return 0, nil
 	}
-	us, ok := coneUnit(start)
-	if !ok {
-		return 0, nil
-	}
+	// coneUnit(start) uses these same bounds; reuse them for its two scales.
+	inv := coneInterval{new(big.Rat).Inv(rHi), new(big.Rat).Inv(rLo)}
+	us := [2]coneInterval{inv.scale(start[0]), inv.scale(start[1])}
 	ue, ok := coneUnit(end)
 	if !ok {
 		return 0, nil
