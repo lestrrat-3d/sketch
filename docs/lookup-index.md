@@ -2,10 +2,13 @@
 
 From the repository root, generate with `go run ./_lookup` and check with `go run ./_lookup -check`.
 
+This index covers the root, geom, param and sketchtest packages.
+It omits tests, examples, internal commands and tooling.
+
 | File | Exported declarations |
 |---|---|
 | `annotate.go` | WithDimensions, WithConstraints, WithDOFColoring, WithConflicts, WithStatusBadge, WithProfileFill, WithAnnotationColor, WithAnnotationScale, WithPixelWidth |
-| `attachment.go` | AttachmentKey, NewAttachmentKey, Attach, Load, Present |
+| `attachment.go` | AttachmentKey, NewAttachmentKey, AttachmentKey.Attach, AttachmentKey.Load, AttachmentKey.Present |
 | `chains.go` | Chain, Chain.Sketch, Chain.Revision, Chain.IsStale, Sketch.Chains |
 | `compound.go` | ErrInvalidShape, Rectangle, Sketch.CreateRectangle, Polygon, Sketch.CreatePolygon, Slot, Sketch.CreateSlot, Sketch.CreateArcThreePoints, Sketch.CreateArcTangent, Sketch.CreateCircleThreeTangents |
 | `compound.go` | ArcSlot, Sketch.CreateArcSlot |
@@ -26,6 +29,7 @@ From the repository root, generate with `go run ./_lookup` and check with `go ru
 | `constraint_spline.go` | NewPointOnSpline, NewTangentToSpline, NewPointOnClosedSpline, NewPointOnFitSpline, NewTangentToClosedSpline, NewTangentToFitSpline, NewPointOnNURBS, NewTangentToNURBS |
 | `constraint_tangent.go` | NewTangent, NewTangentCircles |
 | `diagnose.go` | ErrOverconstrained, ErrCorruptHandle, Diagnosis, Sketch.Diagnose, ConflictSet, Sketch.CheckConstraint, Sketch.FreePoints, Point.IsFullyConstrained, Sketch.EntityIsFullyConstrained |
+| `doc.go` | Package sketch is a standalone, fully programmable parametric 2D sketch engine in the spirit of the sketch environment in Autodesk Fusion. |
 | `dxf.go` | DXFOption, WithWorldSpace, Sketch.DXF |
 | `enclose.go` | ErrUncertifiedConstraint, ErrNotCertified, EncloseOption, WithContinuation, WithMaxPieces, WithTargetRange, WithFixedBox, Enclosure, EnclosurePiece, EnclosurePiece.Range, EnclosurePiece.PointBox |
 | `enclose.go` | EnclosurePiece.Driven, Enclosure.Range, Enclosure.Pieces, Enclosure.PointBox, Enclosure.Driven, Enclosure.IsStale, Sketch.Enclose |
@@ -92,6 +96,7 @@ From the repository root, generate with `go run ./_lookup` and check with `go ru
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing.SourceIndices, LineCircleCrossing.Point, LineCircleCrossing.Branch, LineCircleCrossing.SourceCount, LineCircleCrossing.SourceBound |
 | `geom/arrange_line_crossing.go` | LineLineCrossing, LineLineCrossing.SourceIndices, LineLineCrossing.Point |
 | `geom/closed_spline.go` | ClosedSpline, ErrTooFewClosedControlPoints, NewClosedSpline, ClosedSpline.Eval, ClosedSpline.Polyline, EvalPeriodicCubicBSpline, EvalPeriodicCubicBSplineDeriv, SamplePeriodicCubicBSpline |
+| `geom/doc.go` | Package geom holds context-agnostic 2D geometry: plain [Point], [Line], [Circle] and [Arc] definitions with no notion of a sketch, solver or constraints. |
 | `geom/face_graph.go` | FaceOuter, FaceUnknown, WithFaceGraph, FaceGraph, FaceNode, FaceEdge, LoopWalk, LoopDefect, LoopDefectNone, LoopDefectGap, LoopDefectSelfCrossing, LoopDefectInconsistent, LoopDefectSpanBound |
 | `geom/face_graph.go` | LoopElement, FaceGraph.WalkLoops, FaceGraph.WalkLoopElements |
 | `geom/fillet_curves.go` | CornerFillet, FilletLineArc, FilletArcArc |
@@ -115,12 +120,14 @@ From the repository root, generate with `go run ./_lookup` and check with `go ru
 | `geom/two_convex_line_caps_bounded.go` | RegionsTwoConvexLineCapsBounded |
 | `geom/two_rectangles_bounded.go` | RegionsTwoRectangleCapsBounded |
 | `param/ast.go` | Expr |
+| `param/doc.go` | Package param is a small, self-contained parameter and expression engine. |
 | `param/json.go` | Table.MarshalJSON, Table.UnmarshalJSON |
 | `param/kind.go` | ErrIncompatibleKind |
 | `param/lexer.go` | ParseError, ParseError.Error |
 | `param/parser.go` | Parse |
 | `param/table.go` | ErrUndefined, ErrCycle, ErrInvalidName, Func, Table, New, Table.Set, Table.SetExpr, Table.SetValue, Table.SetNumber, Table.Get, Table.GetValue, Table.Unit, Table.Eval, Table.EvalValue, Table.Has |
 | `param/table.go` | Table.Delete, Table.Names, Table.Source, Table.Dependencies, Table.Validate, Table.SetFunc, Table.SetConst |
+| `sketchtest/doc.go` | Package sketchtest provides assertions for tests that use sketch. |
 | `sketchtest/numbers.go` | Measures, MeasuresPoint, MeasuresWorldPoint, MeasuresProfileArea, Satisfies |
 | `sketchtest/options.go` | Option, Within, WithinRel |
 | `sketchtest/profiles.go` | BoundaryPolylineArea, SingleProfile, IsValidProfile, IsCurrentProfile, HasExactCuts |

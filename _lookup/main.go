@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"go/ast"
+	"go/doc"
 	"go/parser"
 	"go/token"
 	"os"
@@ -17,6 +18,9 @@ func main() {
 	fmt.Fprintln(&out, "# Source lookup index")
 	fmt.Fprintln(&out)
 	fmt.Fprintln(&out, "From the repository root, generate with `go run ./_lookup` and check with `go run ./_lookup -check`.")
+	fmt.Fprintln(&out)
+	fmt.Fprintln(&out, "This index covers the root, geom, param and sketchtest packages.")
+	fmt.Fprintln(&out, "It omits tests, examples, internal commands and tooling.")
 	fmt.Fprintln(&out)
 	fmt.Fprintln(&out, "| File | Exported declarations |\n|---|---|")
 	var files []string
@@ -31,6 +35,9 @@ func main() {
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments)
 		check(err)
+		if f.Doc != nil {
+			fmt.Fprintf(&out, "| `%s` | %s |\n", path, strings.ReplaceAll(doc.Synopsis(f.Doc.Text()), "|", "&#124;"))
+		}
 		var names []string
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
@@ -43,6 +50,12 @@ func main() {
 					recv := d.Recv.List[0].Type
 					if star, ok := recv.(*ast.StarExpr); ok {
 						recv = star.X
+					}
+					switch generic := recv.(type) {
+					case *ast.IndexExpr:
+						recv = generic.X
+					case *ast.IndexListExpr:
+						recv = generic.X
 					}
 					if id, ok := recv.(*ast.Ident); ok {
 						if !id.IsExported() {
