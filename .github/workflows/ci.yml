@@ -26,6 +26,9 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Check source lookup index
+        run: go run ./_lookup -check
+
       - name: Check out private tests
         uses: ./.github/actions/private-tests
         with:
