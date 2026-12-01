@@ -342,11 +342,13 @@ and End rays. -/
     match coneSqrtBounds (start.1 * start.1 + start.2 * start.2) with
     | none => (.zero, none)
     | some (rLo, rHi) =>
-      match coneUnit start, coneUnit stop with
-      | some us, some ue =>
+      let inv : ConeInterval := ⟨rHi⁻¹, rLo⁻¹⟩
+      let us := (inv.scale start.1, inv.scale start.2)
+      match coneUnit stop with
+      | some ue =>
         let r := f.wedgeSide E cx cy ⟨rLo, rHi⟩ start stop us ue 12 2048
         (r.1, r.2.1)
-      | _, _ => (.zero, none)
+      | none => (.zero, none)
 
 /-- A side `arcWedgeSide` returns holds, with the returned positive margin, at every point of the exact arc:
 the circle about Center of radius `|Start − Center|`, from the Start ray counter-clockwise to the End ray,
@@ -367,8 +369,14 @@ theorem arcWedgeSide_sound {E : ConeArcEnv} {f : ConeSideForm} {cx cy sx sy ex e
     obtain ⟨-, hρ⟩ := coneSqrtBounds_memR_normR (v := (sx - cx, sy - cy)) hb
     have hab : 0 < coneCross (sx - cx, sy - cy) (ex - cx, ey - cy) := lt_of_not_ge hc
     split at h
-    · rename_i us ue hus hue
-      generalize hw : f.wedgeSide E cx cy ⟨rLo, rHi⟩ (sx - cx, sy - cy) (ex - cx, ey - cy) us ue 12 2048 = r
+    · rename_i ue hue
+      have hus : coneUnit (sx - cx, sy - cy) = some
+          ((⟨rHi⁻¹, rLo⁻¹⟩ : ConeInterval).scale (sx - cx),
+           (⟨rHi⁻¹, rLo⁻¹⟩ : ConeInterval).scale (sy - cy)) := by
+        simp [coneUnit, hb]
+      generalize hw : f.wedgeSide E cx cy ⟨rLo, rHi⟩ (sx - cx, sy - cy) (ex - cx, ey - cy)
+        ((⟨rHi⁻¹, rLo⁻¹⟩ : ConeInterval).scale (sx - cx),
+         (⟨rHi⁻¹, rLo⁻¹⟩ : ConeInterval).scale (sy - cy)) ue 12 2048 = r
         at h
       obtain ⟨s, mm, b'⟩ := r
       simp only [Prod.mk.injEq] at h
