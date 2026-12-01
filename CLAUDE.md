@@ -1,3 +1,7 @@
+# Read first: lookup index
+
+Read `docs/lookup-index.md` before grepping. It maps exported symbols to source files.
+
 # CLAUDE.md
 
 Guidance for working in this repository. The project is young and many design
@@ -6,8 +10,6 @@ worth protecting**, and the **questions still unsettled**. Read it before making
 structural changes, and update it when a design variable gets resolved.
 
 ## Reading this file
-
-Read `docs/lookup-index.md` first when locating code.
 
 This file is the router. It carries the vision, the universal invariants, and a
 map of where each subsystem's detail lives. **Read the linked `.claude/docs/`
