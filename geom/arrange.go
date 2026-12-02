@@ -3337,7 +3337,8 @@ func (a *arranger) split() {
 // boundVertexAt's reject and eventExplains' argument both rest on that bound, and both
 // keep it verbatim.
 func (a *arranger) splitFragments() []splitFrag {
-	bounds := make([][]cut, a.budget.preflight(len(a.segs)))
+	type boundarySpan struct{ start, end int }
+	bounds := make([]boundarySpan, a.budget.preflight(len(a.segs)))
 	// One slab holds every segment's boundary list: each needs its two endpoints
 	// plus its cuts at most.
 	slabLen := 0
@@ -3345,22 +3346,26 @@ func (a *arranger) splitFragments() []splitFrag {
 		slabLen += 2 + len(a.segs[i].cuts)
 	}
 	slab := make([]cut, a.budget.preflight(slabLen))
+	at := 0
 	for i := range a.segs {
 		a.budget.step(1)
 		n := 2 + len(a.segs[i].cuts)
-		bounds[i] = a.segBoundaries(i, slab[:n:n])
-		slab = slab[n:]
+		bs := a.segBoundaries(i, slab[at:at+n:at+n])
+		bounds[i] = boundarySpan{start: at, end: at + len(bs)}
+		at += n
 	}
 	// The totals are known now, so the point and fragment lists are sized once
 	// instead of growing by append (the budget is charged the same either way).
 	nPts, nFrags := 0, 0
-	for _, bs := range bounds {
-		nPts += len(bs)
-		nFrags += max(len(bs)-1, 0)
+	for _, span := range bounds {
+		n := span.end - span.start
+		nPts += n
+		nFrags += max(n-1, 0)
 	}
 	pts := make([][2]float64, 0, a.budget.preflight(nPts))
 	for i := range a.segs {
-		for _, b := range bounds[i] {
+		span := bounds[i]
+		for _, b := range slab[span.start:span.end] {
 			a.budget.step(1)
 			pts = chargedAppend(a.budget, pts, [2]float64{b.px, b.py})
 		}
@@ -3402,7 +3407,8 @@ func (a *arranger) splitFragments() []splitFrag {
 	frags := make([]splitFrag, 0, nFrags)
 	for i := range a.segs {
 		a.budget.step(1)
-		uniq := bounds[i]
+		span := bounds[i]
+		uniq := slab[span.start:span.end]
 		for k := 1; k < len(uniq); k++ {
 			a.budget.step(1)
 			b0, b1 := uniq[k-1], uniq[k]
