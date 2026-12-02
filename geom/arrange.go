@@ -5089,7 +5089,25 @@ func (a *arranger) makeCycle(hs []int) cycle {
 	c.rawEdges = make([]int, 0, a.budget.preflight(len(hs)))
 	// Count each source-contiguous run first so its sampled points fit in one
 	// backing array instead of growing once per half-edge.
-	denseCapacities := make([]int, 0, len(hs))
+	capacity := len(hs)
+	if a.budget == nil {
+		capacity = 0
+		var src int
+		var end float64
+		for i, hi := range hs {
+			h := a.halfs[hi]
+			e := a.edges[h.edge]
+			start, nextEnd := e.pu, e.pv
+			if !h.forward {
+				start, nextEnd = nextEnd, start
+			}
+			if i == 0 || src != e.src || !approx(end, start, 1e-9) {
+				capacity++
+			}
+			src, end = e.src, nextEnd
+		}
+	}
+	denseCapacities := make([]int, 0, capacity)
 	a.budget.reserveBytes(uint64(len(hs)) * 256)
 	var previousSrc int
 	var previousEnd float64
