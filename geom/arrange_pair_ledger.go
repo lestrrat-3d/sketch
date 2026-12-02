@@ -147,6 +147,27 @@ func (a *arranger) buildPairLedger() {
 		}
 		l.fits[i] = f
 	}
+	// Reserve the exact number of keys for ordinary unbounded scenes. Bounded
+	// reads retain their existing work and resource accounting.
+	if a.budget == nil && len(l.fits) > 0 && len(a.sources) <= 4096 {
+		entries, priorFits := len(a.ledger), 0
+		for i := range a.sources {
+			if a.sources[i].kind != srcFitSpline {
+				continue
+			}
+			if l.fits[i] != nil {
+				entries += len(a.sources) - priorFits
+			}
+			priorFits++
+		}
+		if entries <= 1<<18 {
+			old := a.ledger
+			a.ledger = make(map[[2]int]pairEntry, entries)
+			for k, v := range old {
+				a.ledger[k] = v
+			}
+		}
+	}
 	for i := range a.sources {
 		a.budget.step(1)
 		f, ok := l.fits[i]
