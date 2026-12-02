@@ -4440,7 +4440,13 @@ func (a *arranger) wireGraph() {
 		start[v+1] += start[v]
 	}
 	ringBuf := make([]int, a.budget.preflight(len(a.halfs)))
-	fill := slices.Clone(start[:nv])
+	var fill []int
+	if a.budget == nil && len(a.halfs) >= nv {
+		fill = make([]int, len(a.halfs))
+		copy(fill, start[:nv])
+	} else {
+		fill = slices.Clone(start[:nv])
+	}
 	for hi := range a.halfs {
 		a.budget.step(2)
 		from := a.halfs[hi].from
@@ -4460,7 +4466,13 @@ func (a *arranger) wireGraph() {
 			a.sortChordPorts(list)
 		}
 	}
-	pos := make([]int, a.budget.preflight(len(a.halfs))) // half-edge -> index within its origin's sorted ring
+	// Reuse the unbounded fill buffer for half-edge positions once all rings are filled.
+	var pos []int
+	if a.budget == nil && len(fill) == len(a.halfs) {
+		pos = fill
+	} else {
+		pos = make([]int, a.budget.preflight(len(a.halfs)))
+	}
 	for v := 0; v < nv; v++ {
 		list := ringOf(v)
 		if len(list) == 0 {
