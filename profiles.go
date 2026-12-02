@@ -629,6 +629,9 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 			junctionPublication:  publication,
 			junctionProfileIndex: len(profiles),
 		}
+		if charge == nil && len(r.Outer) > 0 {
+			p.Outer = make([]BoundaryEdge, 0, len(r.Outer))
+		}
 		seen := map[Entity]struct{}{}
 		for _, ge := range r.Outer {
 			if err := take(1 + uint64(len(ge.Polyline))); err != nil {
