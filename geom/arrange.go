@@ -3715,14 +3715,14 @@ func (a *arranger) prune() {
 // halfEdge is a directed traversal of an arrangement edge.
 type halfEdge struct {
 	from, to int
-	edge     int // index into arranger.edges
-	forward  bool
+	edge     int     // index into arranger.edges
+	next     int     // index into arranger.halfs
 	angle    float64 // chord departure angle (the sampled fallback ordering key)
 	tx, ty   float64 // exact source-tangent departure direction (when exact)
 	kappa    float64 // exact signed curvature in the departure direction (when exact)
-	exact    bool    // tx/ty/kappa are valid (a line/circle/arc fragment)
-	prepared bool    // exact tangent data has been requested for this port
-	next     int     // index into arranger.halfs
+	forward  bool
+	exact    bool // tx/ty/kappa are valid (a line/circle/arc fragment)
+	prepared bool // exact tangent data has been requested for this port
 	visited  bool
 }
 
