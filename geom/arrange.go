@@ -2699,10 +2699,25 @@ func (a *arranger) certifySuppression(frags []splitFrag) {
 		return
 	}
 	bounds := make([]map[int]struct{}, a.budget.preflight(len(a.sources)))
+	// Only overlap participants are queried below. The bounded path retains
+	// its original collection and work charges.
+	if a.budget == nil {
+		for _, o := range a.overlaps {
+			if bounds[o.named] == nil {
+				bounds[o.named] = make(map[int]struct{})
+			}
+			if bounds[o.losing] == nil {
+				bounds[o.losing] = make(map[int]struct{})
+			}
+		}
+	}
 	for _, f := range frags {
 		a.budget.step(1)
 		src := a.segs[f.seg].src
 		if bounds[src] == nil {
+			if a.budget == nil {
+				continue
+			}
 			bounds[src] = map[int]struct{}{}
 		}
 		bounds[src][f.u] = struct{}{}
