@@ -348,9 +348,9 @@ type certSystem struct {
 	params []paramVar
 }
 
-// krawczykWorkspace holds the temporary matrices and vectors for one Enclose
-// call. Result boxes are copied before they leave krawczyk, so later attempts
-// can reuse these buffers without changing an earlier piece.
+// krawczykWorkspace holds temporary matrices and vectors for one Enclose call.
+// The boxes returned by krawczykBoxes alias the workspace until its next use.
+// krawczyk returns copies for callers that retain both boxes.
 type krawczykWorkspace struct {
 	point, base []Interval
 	jac         [][]Interval

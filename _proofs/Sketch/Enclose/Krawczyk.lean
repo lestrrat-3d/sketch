@@ -5,7 +5,7 @@ public import Mathlib
 /-!
 # Soundness of the parametric Krawczyk test
 
-Models the accepting branch of `sketch.certSystem.krawczyk`. For a square system `F(x, p) = 0` in the `n`
+Models the accepting branch of `sketch.certSystem.krawczykBoxes`. For a square system `F(x, p) = 0` in the `n`
 free variables, a float point `x̃`, any real matrix `Y`, and a box `X`, the Go code evaluates
 
 `K(X) = x̃ − Y·F(x̃, Q) + (I − Y·F_x(X, Q))·(X − x̃)`
@@ -38,7 +38,7 @@ open Matrix Set
 /-- The point `x` lies in the box with corners `lo` and `hi`. -/
 @[expose] def inBox {n : ℕ} (lo hi x : Fin n → ℝ) : Prop := ∀ i, x i ∈ Icc (lo i) (hi i)
 
-/-- The quantities one accepted pass of `sketch.certSystem.krawczyk` works with, restricted to the free variables.
+/-- The quantities one accepted pass of `sketch.certSystem.krawczykBoxes` works with, restricted to the free variables.
 `F` maps `n` unknowns to `n` equations: the system is square (assumption A15). -/
 structure KrawczykRun (n : ℕ) (P : Type*) where
   /-- The certified equations `F(x, p)` of `sketch.certSystem.evalInto`, one row per free variable. -/
@@ -74,7 +74,7 @@ namespace KrawczykRun
 
 variable {n : ℕ} {P : Type*} (R : KrawczykRun n P)
 
-/-- Model of the acceptance test of `sketch.certSystem.krawczyk`: every row of `K` lies strictly inside the same
+/-- Model of the acceptance test of `sketch.certSystem.krawczykBoxes`: every row of `K` lies strictly inside the same
 row of `X`. -/
 @[expose] def accepts : Prop := ∀ i, strictlyInside (R.kLo i) (R.kHi i) (R.xLo i) (R.xHi i)
 
@@ -367,10 +367,10 @@ theorem exists_g_fixed (hA : R.Assumptions) (hacc : R.accepts) {p : P} (hp : p �
   rw [div_eq_iff (hw j).ne'] at hj
   rw [hj, mul_comm]
 
-/-- Soundness of the parametric Krawczyk test. When `sketch.certSystem.krawczyk` accepts, that is when every row
+/-- Soundness of the parametric Krawczyk test. When `sketch.certSystem.krawczykBoxes` accepts, that is when every row
 of `K(X)` lies strictly inside the same row of `X` (`sketch.Interval.strictlyInside`), then for every parameter
 value `p ∈ Q` (the driving value jointly with every ranged target and fixed box) exactly one zero of `F(·, p)` lies
-in `X`, and every zero of `F(·, p)` in `X` lies in `K`. Covers `sketch.certSystem.krawczyk` and
+in `X`, and every zero of `F(·, p)` in `X` lies in `K`. Covers `sketch.certSystem.krawczykBoxes` and
 `sketch.Interval.strictlyInside`. The hypotheses carry assumptions A10 to A14 (`hA`), with the rounding bound of
 A160 behind A11 to A13; the square shape of `F` is A15. Continuity of the zero in `p` is not proved. -/
 theorem krawczyk_sound (hA : R.Assumptions) (hacc : R.accepts) {p : P} (hp : p ∈ R.Q) :
@@ -398,7 +398,7 @@ theorem krawczyk_sound (hA : R.Assumptions) (hacc : R.accepts) {p : P} (hp : p �
     rwa [hfixF x hF] at this
 
 /-- The strict inclusion also proves the approximate inverse `Y` and every Jacobian `F_x(x, p)` with `x ∈ X`,
-`p ∈ Q` nonsingular. Covers `sketch.certSystem.krawczyk`; the hypotheses carry assumptions A10 to A14 (`hA`), with
+`p ∈ Q` nonsingular. Covers `sketch.certSystem.krawczykBoxes`; the hypotheses carry assumptions A10 to A14 (`hA`), with
 the rounding bound of A160 behind A11 to A13. -/
 theorem krawczyk_nonsingular (hA : R.Assumptions) (hacc : R.accepts) {p : P} (hp : p ∈ R.Q) :
     R.Y.det ≠ 0 ∧ ∀ x, inBox R.xLo R.xHi x → (R.Fx x p).det ≠ 0 := by

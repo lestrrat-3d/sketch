@@ -109,7 +109,7 @@ three distances.
 
 For the square system `F(x, q) = 0` (one equation per free variable), a float
 solution `x̃` at the piece's midpoint `q̃`, and a float approximate inverse `Y`
-of the Jacobian at `(x̃, q̃)`, `krawczyk` evaluates
+of the Jacobian at `(x̃, q̃)`, `krawczykBoxes` evaluates
 
 ```text
 K(X) = x̃ − Y·F(x̃, Q) + (I − Y·F_x(X, Q))·(X − x̃)
@@ -124,7 +124,7 @@ continuity in `q`. The published box is `K(X)`.
 
 The proof (`_proofs/Sketch/Enclose/Krawczyk.lean`) holds for any `Y` and needs
 only that the computed `−Y·F(x̃, Q)`, `I − Y·F_x(X, Q)` and `K(X)` enclose the
-exact values. So `krawczyk` sums each row of `c`, each cell of `I − Y·F_x` and
+exact values. So `krawczykBoxes` sums each row of `c`, each cell of `I − Y·F_x` and
 each row of `K` in plain float arithmetic and widens the sum once by a bound
 on its rounding error, instead of rounding outward after every operation. The
 cells of `I − Y·F_x` are never widened on their own: their bounds, times
@@ -154,7 +154,7 @@ side condition.
 
 `WithFixedBox(p, x, y)` applies to a point `Fix` has grounded. Its two
 variables stay out of the Jacobian's columns, as they do for every other fixed
-point. Inside `krawczyk` they read their intervals in `F(x̃, ·)`, in the box
+point. Inside `krawczykBoxes` they read their intervals in `F(x̃, ·)`, in the box
 `X` that `F_x` is evaluated over, and in the published box `K`. The
 approximate inverse `Y` is still built at the float point.
 
@@ -200,11 +200,11 @@ the step always encloses the exact result. Each product is written as an
 explicit `float64(…)` conversion, which the Go spec defines as the way to
 forbid fusing a multiply and an add.
 
-`krawczyk`'s sums of products are the exception. A left-to-right float sum of
+`krawczykBoxes`'s sums of products are the exception. A left-to-right float sum of
 `L` terms, each exact or one product rounded once, is within
 `γ_L·Σ|terms| + 2L·2^-1075` of the exact sum, with `γ_L = L·u/(1 − L·u)` and
 `u = 2^-53` (Higham, *Accuracy and Stability of Numerical Algorithms*,
-Lemma 3.1 with gradual underflow). `krawczyk` adds `1.25·(L + 2)·u` times the
+Lemma 3.1 with gradual underflow). `krawczykBoxes` adds `1.25·(L + 2)·u` times the
 float sum of the terms' magnitudes, rounded up, plus a few multiples of
 `2^-1074`, and rounds the result outward.
 
@@ -369,7 +369,7 @@ regular fold `∂F/∂q` lies outside the range of `F_x`, so it stays nonsingula
 there too.
 
 `foldKrawczyk` is the Krawczyk test for this system over an interval `S` of
-`s`. It differs from `krawczyk` in one way: the residual over `S` is split by
+`s`. It differs from `krawczykBoxes` in one way: the residual over `S` is split by
 the mean value theorem,
 
 ```text

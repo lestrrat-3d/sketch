@@ -716,7 +716,7 @@ every configuration the probe returns.
 interval Krawczyk certificate of the EXACT solution over a range of one driving
 dimension's value. Design + claims in `docs/certified-enclosure-design.md` (the
 authority). Files: `enclose.go` (API, piece loop, ties, tightness, fingerprint),
-`enclose_system.go` (certified equations, interval Jacobian, `krawczyk`),
+`enclose_system.go` (certified equations, interval Jacobian, `krawczykBoxes`),
 `enclose_fold.go` (`FoldError`, swapped-parameter curve, `foldKrawczyk`),
 `interval.go` (outward-rounded arithmetic), `interval_trig.go` (proven
 sin/cos/atan2 bounds).
@@ -736,7 +736,7 @@ sin/cos/atan2 bounds).
   (bracket-and-verify), `atan2Box`.
 - Every interval op rounds outward via `down`/`up`. Write products as
   `float64(a*b)` → forbids FMA fusion per the Go spec.
-- Exception: `krawczyk` forms its sums of products (`c`, the cells of
+- Exception: `krawczykBoxes` forms its sums of products (`c`, the cells of
   `I − Y·F_x`, the rows of `K`) in plain float arithmetic and widens each sum
   once by the A160 bound (`sumGain`, `.claude/docs/proofs.md`). Changing a sum's
   term count or order → recheck that `sumGain`'s argument and the `2^-1074`
@@ -759,7 +759,7 @@ sin/cos/atan2 bounds).
   pieces. A ranged target lives in its equation as an `Interval`
   (`certDistance.d`, `certAffine.k`, `certAngle.sin`/`cos` via `sinCosRange`);
   a boxed fixed var lives in `certSystem.params` and reads its interval in
-  `krawczyk`'s `base` (residual, `X`, published `K`). `Y` stays built at the
+  `krawczykBoxes`'s `base` (residual, `X`, published `K`). `Y` stays built at the
   float point. NEVER give a param var a Jacobian column.
 - Piece-centre solve (`tryPiece`) stops at `encloseCentreTol` (1e-6); every
   other solve (start at `lo`, each piece end → point box, next seed,
@@ -801,7 +801,7 @@ sin/cos/atan2 bounds).
 - Every new `certEquation` MUST implement `dq` (∂/∂q of its rows, zero when
   the driver does not enter). `foldKrawczyk` puts `dq` in column `ck`.
 - `foldKrawczyk` uses the mean-value split for the parameter `s`. NEVER switch
-  it to `krawczyk`'s unsplit `F(x̃, Q)` form → `q`'s box widens to first order
+  it to `krawczykBoxes`'s unsplit `F(x̃, Q)` form → `q`'s box widens to first order
   and `Fold` can no longer reach 1e-9.
 - Claimed bounds come ONLY from tied pieces: `fHi` = max piece `K` q upper end,
   `fLo` = max tied endpoint-box q lower end. `foldCert.ref` (the untied box at
