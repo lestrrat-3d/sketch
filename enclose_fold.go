@@ -484,7 +484,8 @@ func (c *foldCert) holds(pc []Interval, qc, s0, s1 float64) bool {
 // uniqueness box X ⊇ K in the same layout: for every s in S exactly one
 // solution lies in X, it lies in K, and it moves continuously with s.
 //
-// Unlike krawczyk, the residual over S is split by the mean value theorem,
+// The fold refines the residual evaluation in krawczykBoxes by splitting the
+// residual over S with the mean value theorem,
 // F(ũ, s) ∈ F(ũ, s̃) + ∂F/∂x_k(ũ, S)·(S − s̃), and Y multiplies ∂F/∂x_k
 // before the factor (S − s̃) does. Near the fold the driving value hardly
 // moves with s, and Y·∂F/∂x_k carries that cancellation into the q row; the

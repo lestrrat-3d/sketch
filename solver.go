@@ -614,7 +614,8 @@ func (s *Sketch) lmPlanned(ctx context.Context, free []int, eval func([]float64)
 
 // fillDampedSystem copies the normal equations into M and adds the current LM
 // damping. It reports whether M contains no negative zero in its matrix part,
-// matching the guard used by [eliminateInto].
+// matching the guard used by [eliminateInto]. The upper triangle suffices
+// because A is bitwise symmetric and damping changes only the diagonal.
 func fillDampedSystem(M, A [][]float64, g []float64, n int, mu float64) bool {
 	noNegZero := true
 	for i := 0; i < n; i++ {
@@ -622,7 +623,7 @@ func fillDampedSystem(M, A [][]float64, g []float64, n int, mu float64) bool {
 		copy(row, A[i])
 		row[i] += mu + 1e-12
 		row[n] = -g[i]
-		if noNegZero && hasNegZero(row[:n]) {
+		if noNegZero && hasNegZero(row[i:n]) {
 			noNegZero = false
 		}
 	}

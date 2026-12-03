@@ -867,7 +867,7 @@ func (sys *certSystem) krawczykBoxes(xt []float64, Q Interval, qMid float64, fre
 	return nil, nil, "the contraction test did not close"
 }
 
-// sumGain is the factor krawczyk multiplies a float magnitude sum by to bound
+// sumGain is the factor krawczykBoxes multiplies a float magnitude sum by to bound
 // the rounding error of left-to-right float sums of at most terms-2 terms, each
 // exact or one product rounded to nearest (A160): 1.25·terms·2^-53, exact for
 // terms below 2^50.
