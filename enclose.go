@@ -620,11 +620,11 @@ func (r *encloseRun) run(ctx context.Context, lo, hi float64, prev *Enclosure) (
 		return nil, err
 	}
 	if p0 == nil {
-		K, _, why := r.sys.krawczyk(x0, pt(lo), lo, r.free, r.col, r.workspace)
+		K, _, why := r.sys.krawczykBoxes(x0, pt(lo), lo, r.free, r.col, r.workspace)
 		if K == nil {
 			return nil, fmt.Errorf("%w: at %v: %s", ErrNotCertified, lo, why)
 		}
-		p0 = K
+		p0 = slices.Clone(K)
 	}
 
 	e := &Enclosure{}
@@ -729,7 +729,7 @@ func (r *encloseRun) certifyPiece(ctx context.Context, a, b, mid float64, xm, xb
 		}
 		return nil, nil, nil, "", 0, err
 	}
-	pb, _, why := r.sys.krawczyk(xb, pt(b), b, r.free, r.col, r.workspace)
+	pb, _, why := r.sys.krawczykBoxes(xb, pt(b), b, r.free, r.col, r.workspace)
 	if pb == nil {
 		return nil, nil, nil, why, 0, nil
 	}
@@ -740,7 +740,7 @@ func (r *encloseRun) certifyPiece(ctx context.Context, a, b, mid float64, xm, xb
 	if ratio > 1 {
 		return nil, nil, nil, "the box is looser than the motion it covers", ratio, nil
 	}
-	return K, xb, pb, "", ratio, nil
+	return K, xb, slices.Clone(pb), "", ratio, nil
 }
 
 // Piece tightness. A Krawczyk box over a sub-range overshoots the path the

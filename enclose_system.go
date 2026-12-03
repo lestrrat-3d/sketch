@@ -647,12 +647,18 @@ func (sys *certSystem) side(e *certEnv) bool {
 // by then is refused.
 const krawczykMaxIter = 20
 
-// krawczyk runs the Krawczyk test for the square system F(x, q) = 0 over every
+// krawczyk returns independently owned copies of both boxes.
+func (sys *certSystem) krawczyk(xt []float64, Q Interval, qMid float64, free, col []int, ws *krawczykWorkspace) ([]Interval, []Interval, string) {
+	k, x, why := sys.krawczykBoxes(xt, Q, qMid, free, col, ws)
+	return slices.Clone(k), slices.Clone(x), why
+}
+
+// krawczykBoxes runs the Krawczyk test for the square system F(x, q) = 0 over every
 // q in Q, around the float solution xt (solved at qMid ∈ Q). On success it
 // returns K, an enclosure of every sketch variable (fixed ones degenerate, or
 // their WithFixedBox interval), and X ⊇ K: for every q in Q exactly one
-// solution lies in X, it lies in K, and it moves continuously with q. On
-// failure it returns the reason.
+// solution lies in X, it lies in K, and it moves continuously with q. The
+// boxes stay valid until the next use of ws. On failure it returns the reason.
 //
 // The test is the parametric form with F(x̃, Q) in place of the split
 // F(x̃, q̃) + F_q·(Q − q̃): for a fixed q the image
@@ -673,7 +679,7 @@ const krawczykMaxIter = 20
 // (sumGain) instead of being rounded outward at every step. The soundness
 // proof needs only that the results enclose the exact values, not how tightly.
 // Lean proofs depend on this function; see _proofs/trace.json.
-func (sys *certSystem) krawczyk(xt []float64, Q Interval, qMid float64, free, col []int, ws *krawczykWorkspace) ([]Interval, []Interval, string) {
+func (sys *certSystem) krawczykBoxes(xt []float64, Q Interval, qMid float64, free, col []int, ws *krawczykWorkspace) ([]Interval, []Interval, string) {
 	n := len(free)
 	point := ws.point
 	for i, v := range xt {
@@ -852,7 +858,7 @@ func (sys *certSystem) krawczyk(xt []float64, Q Interval, qMid float64, free, co
 			for i, vi := range free {
 				out[vi] = K[i]
 			}
-			return slices.Clone(out), slices.Clone(X), ""
+			return out, X, ""
 		}
 		for i, vi := range free {
 			Z[i] = isub(K[i], pt(xt[vi]))

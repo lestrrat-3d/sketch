@@ -1173,7 +1173,7 @@
     },
     {
       "file": "enclose_system.go",
-      "func": "certSystem.krawczyk",
+      "func": "certSystem.krawczykBoxes",
       "role": "models",
       "theorems": [
         "Sketch/Enclose/Krawczyk.lean:Sketch.Enclose.KrawczykRun.krawczyk_nonsingular",
@@ -1188,7 +1188,7 @@
         "A15",
         "A160"
       ],
-      "sha256": "faf0debe3bfdb80ec5f6011392782b50ec79543518df03f27049b3a294e28de3"
+      "sha256": "6c2222ce5ee33f8f3957e65384f7bbfe6cae3c6228a2a1c900873d0155a98378"
     },
     {
       "file": "enclose_system.go",
