@@ -6571,7 +6571,7 @@ type unionFind struct {
 	budget *arrangeBudget
 }
 
-func newUnionFind(n int, budget *arrangeBudget) *unionFind {
+func newUnionFind(n int, budget *arrangeBudget) unionFind {
 	p := make([]int, budget.preflight(n))
 	for i := range p {
 		budget.step(1)
@@ -6580,7 +6580,7 @@ func newUnionFind(n int, budget *arrangeBudget) *unionFind {
 	if budget.snapshotOnly() != nil {
 		budget.preflight(1)
 	}
-	return &unionFind{parent: p, budget: budget}
+	return unionFind{parent: p, budget: budget}
 }
 
 func (u *unionFind) find(i int) int {
