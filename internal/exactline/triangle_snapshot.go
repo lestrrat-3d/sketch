@@ -186,3 +186,63 @@ func (s *Snapshot) AuthenticateTriangle(in TriangleScene) error {
 	}
 	return o.check()
 }
+
+// SegmentCount returns the number of captured open segments.
+func (s *Snapshot) SegmentCount() (int, error) {
+	if s == nil || s.owner == nil {
+		return 0, ErrInvalid
+	}
+	o := s.owner
+	if err := o.enter(true); err != nil {
+		return 0, err
+	}
+	defer o.leave()
+	if s.closed {
+		return 0, ErrClosed
+	}
+	if !s.extended {
+		return 0, ErrInvalid
+	}
+	return len(s.segments), o.check()
+}
+
+// Segment returns copied exact coordinates and provenance for one open cut.
+func (s *Snapshot) Segment(index int) (Segment, error) {
+	if s == nil || s.owner == nil {
+		return Segment{}, ErrInvalid
+	}
+	o := s.owner
+	if err := o.enter(true); err != nil {
+		return Segment{}, err
+	}
+	defer o.leave()
+	if s.closed {
+		return Segment{}, ErrClosed
+	}
+	if !s.extended || index < 0 || index >= len(s.segments) {
+		return Segment{}, ErrInvalid
+	}
+	input := s.segments[index]
+	n := pointBytes(input.Start) + pointBytes(input.End)
+	if err := o.reserve(n); err != nil {
+		return Segment{}, err
+	}
+	defer func() { o.usage.Bytes -= n }()
+	from := Line{Start: input.Start, End: input.End}
+	out := Line{}
+	for i, r := range rationals(&from) {
+		n, err := o.copyMagnitude(r.Numerator)
+		if err != nil {
+			return Segment{}, err
+		}
+		d, err := o.copyMagnitude(r.Denominator)
+		if err != nil {
+			return Segment{}, err
+		}
+		*rationals(&out)[i] = Rational{Negative: r.Negative, Numerator: n, Denominator: d}
+	}
+	if err := o.check(); err != nil {
+		return Segment{}, err
+	}
+	return Segment{ID: input.ID, Label: input.Label, Start: out.Start, End: out.End}, nil
+}
