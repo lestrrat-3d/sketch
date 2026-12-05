@@ -2210,7 +2210,7 @@ func (a *arranger) analyticCrossingsCertified(i, j int, events []xEvent) bool {
 		}
 		if a.budget.snapshotOnly() != nil {
 			a.budget.reserveBytes(128)
-			a.budget.reserveRecords(2)
+			a.budget.reserveRecords(4)
 		}
 		if !portsCross(pi, ci[k], a.sources[i].closed, pj, cj[k], a.sources[j].closed) {
 			return false
@@ -2658,7 +2658,10 @@ func polylinePorts(p [][2]float64, k int, closed bool) [][2]float64 {
 			{p[len(p)-2][0] - p[len(p)-1][0], p[len(p)-2][1] - p[len(p)-1][1]},
 		}
 	}
-	var out [][2]float64
+	if len(p) < 2 {
+		return nil
+	}
+	out := make([][2]float64, 0, 2)
 	if k > 0 {
 		out = append(out, [2]float64{p[k-1][0] - p[k][0], p[k-1][1] - p[k][1]})
 	}
