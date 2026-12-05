@@ -24,6 +24,11 @@ func (s *Snapshot) SegmentContact(first, second uint64) (ContactKind, error) {
 	if s.closed {
 		return ContactNone, ErrClosed
 	}
+	return s.segmentContactLocked(first, second)
+}
+
+func (s *Snapshot) segmentContactLocked(first, second uint64) (ContactKind, error) {
+	o := s.owner
 	a, b := Vertex{Line: first}, Vertex{Line: first, End: true}
 	c, d := Vertex{Line: second}, Vertex{Line: second, End: true}
 	var side [4]int

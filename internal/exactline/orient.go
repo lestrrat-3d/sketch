@@ -178,6 +178,11 @@ func (o *Operation) wideDifference(z, a, b *wideNat) error {
 }
 
 func (o *Operation) wideRatSub(z, a, b *wideRat, tmp *[2]wideNat) error {
+	return o.wideRatCombine(z, a, b, true, tmp)
+}
+
+// wideRatCombine computes a+b or a-b without changing the input signs.
+func (o *Operation) wideRatCombine(z, a, b *wideRat, subtract bool, tmp *[2]wideNat) error {
 	if err := o.wideMul(&tmp[0], &a.n, &b.d); err != nil {
 		return err
 	}
@@ -187,7 +192,7 @@ func (o *Operation) wideRatSub(z, a, b *wideRat, tmp *[2]wideNat) error {
 	if err := o.wideMul(&z.d, &a.d, &b.d); err != nil {
 		return err
 	}
-	if a.neg != b.neg {
+	if a.neg == (b.neg != subtract) {
 		z.neg = a.neg
 		if err := o.wideSum(&z.n, &tmp[0], &tmp[1]); err != nil {
 			return err
@@ -212,6 +217,20 @@ func (o *Operation) wideRatSub(z, a, b *wideRat, tmp *[2]wideNat) error {
 	if z.n.n == 0 {
 		z.neg = false
 	}
+	return nil
+}
+
+func (o *Operation) wideRatQuo(z, a, b *wideRat) error {
+	if b.n.n == 0 {
+		return ErrInvalid
+	}
+	if err := o.wideMul(&z.n, &a.n, &b.d); err != nil {
+		return err
+	}
+	if err := o.wideMul(&z.d, &a.d, &b.n); err != nil {
+		return err
+	}
+	z.neg = a.neg != b.neg && z.n.n != 0
 	return nil
 }
 
