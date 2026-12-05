@@ -126,6 +126,9 @@ func (o *Operation) copyScene(in Scene, size sceneSize) (Scene, error) {
 			outLoop.ID = inLoop.ID
 			outLoop.Lines = make([]Line, len(inLoop.Lines))
 			for k := range inLoop.Lines {
+				if err := o.charge(1, 0); err != nil {
+					return Scene{}, err
+				}
 				inLine := &inLoop.Lines[k]
 				outLine := &outLoop.Lines[k]
 				outLine.ID = inLine.ID
@@ -185,36 +188,51 @@ func (o *Operation) samePoint(a, b Point) (bool, error) {
 }
 
 func (o *Operation) normalize(in Scene) error {
-	sources := make(map[uint64]struct{}, len(in.Sources))
 	for i := range in.Sources {
-		if err := o.charge(1, 1); err != nil {
+		if err := o.charge(1, 0); err != nil {
 			return err
 		}
 		src := &in.Sources[i]
-		if _, ok := sources[src.ID]; ok {
-			return ErrInvalid
+		for previous := 0; previous < i; previous++ {
+			if err := o.charge(1, 0); err != nil {
+				return err
+			}
+			if in.Sources[previous].ID == src.ID {
+				return ErrInvalid
+			}
 		}
-		sources[src.ID] = struct{}{}
-		loops := make(map[uint64]struct{}, len(src.Loops))
-		lines := make(map[uint64]struct{})
 		for j := range src.Loops {
-			if err := o.charge(1, 1); err != nil {
+			if err := o.charge(1, 0); err != nil {
 				return err
 			}
 			loop := &src.Loops[j]
-			if _, ok := loops[loop.ID]; ok {
-				return ErrInvalid
-			}
-			loops[loop.ID] = struct{}{}
-			for k := range loop.Lines {
-				line := &loop.Lines[k]
-				if err := o.charge(1, 1); err != nil {
+			for previous := 0; previous < j; previous++ {
+				if err := o.charge(1, 0); err != nil {
 					return err
 				}
-				if _, ok := lines[line.ID]; ok {
+				if src.Loops[previous].ID == loop.ID {
 					return ErrInvalid
 				}
-				lines[line.ID] = struct{}{}
+			}
+			for k := range loop.Lines {
+				line := &loop.Lines[k]
+				if err := o.charge(1, 0); err != nil {
+					return err
+				}
+				for previousLoop := 0; previousLoop <= j; previousLoop++ {
+					end := len(src.Loops[previousLoop].Lines)
+					if previousLoop == j {
+						end = k
+					}
+					for previousLine := 0; previousLine < end; previousLine++ {
+						if err := o.charge(1, 0); err != nil {
+							return err
+						}
+						if src.Loops[previousLoop].Lines[previousLine].ID == line.ID {
+							return ErrInvalid
+						}
+					}
+				}
 				for _, r := range rationals(line) {
 					c, err := o.canonical(*r)
 					if err != nil {
@@ -251,8 +269,8 @@ func (o *Operation) capture(in Scene) (Scene, uint64, error) {
 		return Scene{}, 0, err
 	}
 	raw := size.reservation()
-	// The second reservation covers canonical magnitude copies and lookup maps.
-	extra := size.magnitude + 32*(size.sources+size.loops+size.lines) + 16384
+	// The second reservation covers canonical magnitude copies and arithmetic scratch.
+	extra := size.magnitude + 16384
 	if err := o.reserve(raw); err != nil {
 		return Scene{}, 0, err
 	}
