@@ -69,13 +69,13 @@ func RegionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 // further charge. It shares the arrangement and accounting of RegionsBounded.
 func RegionsBoundedSnapshot(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	charge func(work, records, bytes uint64) error) (*Arrangement, error) {
-	if ctx == nil || charge == nil || len(curves)+len(closed) > 64 {
+	if ctx == nil || charge == nil || len(curves)+len(closed) > boundedSnapshotMaxCurves {
 		return nil, ErrArrangementLimit
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := charge(2048, 1024, 1<<17); err != nil {
+	if err := charge(2048, boundedSnapshotCaptureRecords, 1<<17); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -119,8 +119,8 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	if snapshot {
 		budget.workLimit, budget.recordLimit, budget.byteLimit = 1<<25, 1<<18, 1<<26
 		budget.snapshotClass = true
-		budget.spent, budget.records, budget.bytes = 2048, 1024, 1<<17
-		if len(curves)+len(closed) > 64 {
+		budget.spent, budget.records, budget.bytes = 2048, boundedSnapshotCaptureRecords, 1<<17
+		if len(curves)+len(closed) > boundedSnapshotMaxCurves {
 			return nil, ErrArrangementLimit
 		}
 		finitePoint := func(p *Point) bool { return p != nil && finitePt([2]float64{p.X, p.Y}) }

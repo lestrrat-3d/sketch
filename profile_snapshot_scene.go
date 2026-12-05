@@ -97,11 +97,19 @@ type snapshotScene struct {
 	entities   []snapshotEntity
 }
 
+const (
+	snapshotMaxEntities  = 64
+	snapshotMaxPoints    = 128
+	snapshotMaxVariables = 258
+	// Each capture owns a scene and four exactly sized slices.
+	snapshotSceneCaptureRecords = 2 * (1 + 2*snapshotMaxVariables + snapshotMaxPoints + 1 + snapshotMaxEntities)
+)
+
 func (s *Sketch) snapshotScene(m *profileSnapshotMeter) (*snapshotScene, error) {
 	// Reserve two complete scans and their storage before reading any scene
 	// member. Charge source string comparisons after the first capture, then
 	// compare with a second capture made without invoking the caller.
-	if err := m.reserveCapture(8192, 1024, 1<<20); err != nil {
+	if err := m.reserveCapture(8192, snapshotSceneCaptureRecords, 1<<20); err != nil {
 		return nil, err
 	}
 	first, sourceBytes, err := s.captureSnapshotScene()
@@ -122,7 +130,7 @@ func (s *Sketch) snapshotScene(m *profileSnapshotMeter) (*snapshotScene, error) 
 }
 
 func (s *Sketch) captureSnapshotScene() (*snapshotScene, uint64, error) {
-	if len(s.ents) > 64 || len(s.points) > 128 || len(s.vars) > 258 ||
+	if len(s.ents) > snapshotMaxEntities || len(s.points) > snapshotMaxPoints || len(s.vars) > snapshotMaxVariables ||
 		len(s.fixed) != len(s.vars) || len(s.loops) != 0 || s.origin == nil ||
 		s.snapshotGeneration == ^uint64(0) || s.pl == nil || s.world == nil || !s.world.owns(s.pl) {
 		return nil, 0, ErrSnapshotScene
@@ -156,8 +164,9 @@ func (s *Sketch) captureSnapshotScene() (*snapshotScene, uint64, error) {
 		return nil, 0, err
 	}
 	out := &snapshotScene{owner: s, plane: s.pl, frame: frame, generation: s.snapshotGeneration,
-		variables: make([]uint64, len(s.vars)), fixed: slices.Clone(s.fixed),
+		variables: make([]uint64, len(s.vars)), fixed: make([]bool, len(s.fixed)),
 		points: make([]snapshotPoint, 0, len(s.points)+1), entities: make([]snapshotEntity, 0, len(s.ents))}
+	copy(out.fixed, s.fixed)
 	for i, v := range s.vars {
 		out.variables[i] = math.Float64bits(v)
 	}

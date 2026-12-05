@@ -1,8 +1,12 @@
 package geom
 
-import (
-	"math"
-	"slices"
+import "math"
+
+const (
+	boundedSnapshotMaxCurves = 64
+	// Scene, two copies of each input slot, three point-map entries and point
+	// objects per curve, and one copied curve object.
+	boundedSnapshotCaptureRecords = 1 + 9*boundedSnapshotMaxCurves
 )
 
 type frozenBoundedScene struct {
@@ -15,8 +19,10 @@ type frozenBoundedScene struct {
 // The caller reserves this bounded copy before any input member is read.
 func freezeBoundedScene(curves []Curve, closed []ClosedCurve) (*frozenBoundedScene, error) {
 	out := &frozenBoundedScene{open: make([]Curve, len(curves)), closed: make([]ClosedCurve, len(closed)),
-		originalOpen: slices.Clone(curves), originalClosed: slices.Clone(closed),
+		originalOpen: make([]Curve, len(curves)), originalClosed: make([]ClosedCurve, len(closed)),
 		points: make(map[*Point]*Point, 3*len(curves)+len(closed))}
+	copy(out.originalOpen, curves)
+	copy(out.originalClosed, closed)
 	point := func(p *Point) *Point {
 		if p == nil {
 			return nil

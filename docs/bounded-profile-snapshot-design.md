@@ -69,7 +69,7 @@ after its first successful reservation and compares that capture with the canoni
 profile. Success means the captured candidate matched, even if later callbacks change
 the caller's copy. Authentication reserves for at most 16,384 total candidate slice
 elements, including hole headers and polyline points, before capture; larger candidates
-are refused. Its initial reservation charges 262,144 work units, 16,384 records and
+are refused. Its initial reservation charges 262,144 work units, 16,385 records and
 8 MiB, even for smaller candidates. Capture and comparison poll cancellation, and
 invoke no budget callback while copying the candidate.
 

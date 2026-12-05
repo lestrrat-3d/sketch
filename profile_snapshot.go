@@ -214,7 +214,7 @@ func unionCellsWithContext(contextErr func() error, s *Sketch, cells []*Profile,
 // Authenticate validates the full candidate and returns an independent trusted copy.
 // It captures the candidate after the first successful budget reservation. Success
 // means that captured candidate matched; later callbacks cannot change that input.
-// The initial reservation charges 262144 work units, 16384 records and 8 MiB. The
+// The initial reservation charges 262144 work units, 16385 records and 8 MiB. The
 // captured candidate may contain at most 16384 slice elements in total.
 func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget, candidate *Profile) (*Profile, error) {
 	if ctx == nil || budget == nil {
@@ -226,7 +226,7 @@ func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget
 	}
 	// Reserve the entire bounded capture and comparison in one callback. No
 	// caller callback runs while the nested candidate slices are copied.
-	if err := m.reserveCapture(16*snapshotCandidateLimit, snapshotCandidateLimit,
+	if err := m.reserveCapture(16*snapshotCandidateLimit, snapshotCandidateLimit+1,
 		512*snapshotCandidateLimit); err != nil {
 		return nil, err
 	}

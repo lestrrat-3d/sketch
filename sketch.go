@@ -102,6 +102,12 @@ func newSketch(plane *Plane) *Sketch {
 	return s
 }
 
+func newBoundedSketch(plane *Plane) *Sketch {
+	s := &Sketch{sys: units.Metric(), pl: plane, vars: make([]float64, 0, 2), fixed: make([]bool, 0, 2)}
+	s.initOrigin()
+	return s
+}
+
 // originPointID is the origin point's id. It is NEGATIVE on purpose: every
 // authored point's id is its position in s.points, and the origin is not in that
 // slice, so it needs an id no authored point can ever hold. It doubles as the

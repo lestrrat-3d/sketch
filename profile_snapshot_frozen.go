@@ -1,21 +1,24 @@
 package sketch
 
-import (
-	"math"
-	"slices"
-)
+import "math"
+
+// Frozen copy: sketch, variable slices, point/entity slices, point map and
+// objects, three entity maps, entity objects, and three seal slots per entity.
+const snapshotFrozenRecords = 1 + 2*snapshotMaxVariables + snapshotMaxPoints + snapshotMaxEntities +
+	2*(snapshotMaxPoints+1) + 7*snapshotMaxEntities
 
 // frozenSketch owns every field the arrangement reads. The caller's budget
 // may mutate the original sketch while this copy is being used.
 func (scene *snapshotScene) frozenSketch(m *profileSnapshotMeter) (*Sketch, map[Entity]Entity, error) {
-	if err := m.charge(2048, 2048, 1<<20); err != nil {
+	if err := m.charge(2048, snapshotFrozenRecords, 1<<20); err != nil {
 		return nil, nil, err
 	}
 	frozen := &Sketch{
-		vars: make([]float64, len(scene.variables)), fixed: slices.Clone(scene.fixed),
+		vars: make([]float64, len(scene.variables)), fixed: make([]bool, len(scene.fixed)),
 		points: make([]*Point, 0, len(scene.points)-1), ents: make([]Entity, 0, len(scene.entities)),
-		entUIDs: make(map[Entity]uint64, len(scene.entities)), refSeals: make(map[Entity][]*Point),
+		entUIDs: make(map[Entity]uint64, len(scene.entities)), refSeals: make(map[Entity][]*Point, len(scene.entities)),
 	}
+	copy(frozen.fixed, scene.fixed)
 	for i, value := range scene.variables {
 		if err := m.contextErr(); err != nil {
 			return nil, nil, err
