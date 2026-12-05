@@ -33,7 +33,8 @@ func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudge
 	if err != nil {
 		return nil, err
 	}
-	if err := m.charge(0, uint64(len(before.entities)+len(before.points)+1), uint64(len(before.entities)+len(before.points)+1)*256); err != nil {
+	geometryRecords := uint64(8*len(before.entities) + 4*len(before.points) + 8)
+	if err := m.charge(geometryRecords, geometryRecords, geometryRecords*256); err != nil {
 		return nil, err
 	}
 	result, err := frozen.buildProfilesAccountedSnapshot(ctx, m.charge, m.reserveCapture, true)
@@ -171,8 +172,9 @@ func (p *ProfileSnapshot) union(m *profileSnapshotMeter, indices []int) (*Profil
 		}
 	}
 	// Each source contributes at most two breakpoints. Reserve quadratic
-	// interval scans and sorting, and all possible sampled circle fragments.
-	if err := m.charge(16*edges*edges+2048*edges, 8*edges+1, 65536*edges+1024); err != nil {
+	// interval scans and sorting, the temporary lists and maps, and up to two
+	// sampled circle fragments per source edge, each with at most 129 points.
+	if err := m.charge(16*edges*edges+2048*edges, 384*edges+64, 65536*edges+1024); err != nil {
 		return nil, err
 	}
 	out, err := unionCellsWithContext(m.contextErr, p.frozen, p.frozenProfiles, selected)
@@ -340,13 +342,14 @@ func captureSnapshotCandidate(contextErr func() error, candidate *Profile) (*Pro
 }
 
 func chargeSnapshotProfile(m *profileSnapshotMeter, p *Profile) error {
-	if p == nil || len(p.Holes) > 1<<18 || len(p.Outer) > 1<<18 || len(p.Entities) > 1<<18 {
+	if p == nil || len(p.Holes) > 1<<18 || len(p.Outer) > 1<<18 || len(p.Entities) > 1<<18 ||
+		len(p.unionRegionIndices) > 1024 {
 		return ErrSnapshotProfile
 	}
 	if err := m.charge(uint64(len(p.Holes)+1), uint64(len(p.Holes)+1), uint64(len(p.Holes)+1)*64); err != nil {
 		return err
 	}
-	count := uint64(len(p.Entities) + len(p.Outer) + 1)
+	count := uint64(len(p.Entities) + len(p.Outer) + len(p.unionRegionIndices) + 1)
 	if count > 1<<18 {
 		return ErrProfileBudgetExceeded
 	}

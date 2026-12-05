@@ -84,6 +84,9 @@ func (b *arrangeBudget) preflight(n int) int {
 		if n < 0 || uint64(n) > records {
 			panic(arrangeAbort{b.limitError()})
 		}
+		if b.snapshotClass {
+			b.reserveRecords(uint64(n))
+		}
 		b.reserveBytes(uint64(n) * 256)
 		b.reserve(uint64(n))
 	}
@@ -152,6 +155,7 @@ func (b *arrangeBudget) reserveSort(n int) {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
 	if b.snapshotClass {
+		b.reserveRecords(2)
 		b.reserveBytes(uint64(n) * 64)
 	}
 	b.reserve(uint64(n) * uint64(n))
@@ -167,6 +171,9 @@ func firstBudget(budgets []*arrangeBudget) *arrangeBudget {
 func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 	if b == nil {
 		return append(dst, values...)
+	}
+	if b.snapshotClass {
+		return appendSnapshotRecords(b, dst, values)
 	}
 	_, records, _ := b.limits()
 	if uint64(len(dst)) > records || uint64(len(values)) > records-uint64(len(dst)) {
@@ -184,6 +191,35 @@ func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 			b.reserveBytes(uint64(newCap) * 256)
 		}
 		b.step(uint64(n))
+		dst = append(dst, values[:n]...)
+		values = values[n:]
+	}
+	return dst
+}
+
+// appendSnapshotRecords charges each backing allocation once, including capacity
+// reserved before the first element is appended.
+func appendSnapshotRecords[T any](b *arrangeBudget, dst, values []T) []T {
+	_, limit, _ := b.limits()
+	if uint64(len(dst)) > limit || uint64(len(values)) > limit-uint64(len(dst)) {
+		panic(arrangeAbort{b.limitError()})
+	}
+	for len(values) > 0 {
+		n := min(len(values), 256)
+		b.step(uint64(n))
+		newLen := len(dst) + n
+		if newLen > cap(dst) {
+			newCap := newLen
+			if cap(dst) > 0 && newLen < cap(dst)*2 {
+				newCap = cap(dst) * 2
+			}
+			b.reserveRecords(uint64(newCap))
+			b.reserveBytes(uint64(newCap) * 256)
+			b.reserve(uint64(len(dst)))
+			grown := make([]T, len(dst), newCap)
+			copy(grown, dst)
+			dst = grown
+		}
 		dst = append(dst, values[:n]...)
 		values = values[n:]
 	}

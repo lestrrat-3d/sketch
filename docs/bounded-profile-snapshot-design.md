@@ -138,6 +138,11 @@ densified segments, and has ceilings of
 actual scene limits rather than trusting a caller's count. The caller's `ProfileBudget`
 may refuse earlier. These are ceilings, not a latency or peak-memory guarantee.
 
+The snapshot arrangement reserves records for each allocated slice capacity before
+allocation. Appending within a reserved capacity does not charge those slots again.
+Growing a slice reserves the full new capacity before allocating its replacement.
+The legacy bounded paths retain their existing accounting.
+
 Every public method accepts the caller's budget. The caller passes the same budget
 instance to all construction, publication, selection and consumption phases of one
 operation; the snapshot never creates a hidden replacement or resets that meter.

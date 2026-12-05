@@ -8,7 +8,7 @@ import (
 // frozenSketch owns every field the arrangement reads. The caller's budget
 // may mutate the original sketch while this copy is being used.
 func (scene *snapshotScene) frozenSketch(m *profileSnapshotMeter) (*Sketch, map[Entity]Entity, error) {
-	if err := m.charge(2048, 1024, 1<<20); err != nil {
+	if err := m.charge(2048, 2048, 1<<20); err != nil {
 		return nil, nil, err
 	}
 	frozen := &Sketch{

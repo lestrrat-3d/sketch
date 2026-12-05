@@ -75,7 +75,7 @@ func RegionsBoundedSnapshot(ctx context.Context, curves []Curve, closed []Closed
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := charge(2048, 512, 1<<17); err != nil {
+	if err := charge(2048, 1024, 1<<17); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -119,7 +119,7 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	if snapshot {
 		budget.workLimit, budget.recordLimit, budget.byteLimit = 1<<25, 1<<18, 1<<26
 		budget.snapshotClass = true
-		budget.spent, budget.records, budget.bytes = 2048, 512, 1<<17
+		budget.spent, budget.records, budget.bytes = 2048, 1024, 1<<17
 		if len(curves)+len(closed) > 64 {
 			return nil, ErrArrangementLimit
 		}
@@ -690,6 +690,11 @@ func newArranger(curves []Curve, closed []ClosedCurve, cfg arrangeConfig) *arran
 }
 
 func newArrangerWithBudget(curves []Curve, closed []ClosedCurve, cfg arrangeConfig, budget *arrangeBudget) *arranger {
+	if budget.snapshotOnly() != nil {
+		budget.reserve(2)
+		budget.reserveRecords(2)
+		budget.reserveBytes(1024)
+	}
 	a := &arranger{cfg: cfg, selfXc: map[int]struct{}{}, budget: budget}
 	a.sources = make([]source, 0, a.budget.preflight(len(curves)+len(closed)))
 
@@ -742,7 +747,7 @@ func newArrangerWithBudget(curves []Curve, closed []ClosedCurve, cfg arrangeConf
 
 	// Connected components + per-point degree over the core only.
 	if a.budget.snapshotOnly() != nil {
-		a.budget.preflight(6 * len(curves))
+		a.budget.preflight(5 * len(curves))
 	}
 	uf := newUnionFind(len(curves), a.budget.snapshotOnly())
 	coreDeg := map[*Point]int{}
@@ -1227,6 +1232,13 @@ func (a *arranger) flagDegenerate(x, y float64, srcs ...int) {
 	a.degen = chargedAppend(a.budget, a.degen, degenRecord{x: x, y: y, srcs: srcs})
 }
 
+func (a *arranger) flagDegeneratePair(x, y float64, first, second int) {
+	if a.budget.snapshotOnly() != nil {
+		a.budget.preflight(2)
+	}
+	a.flagDegenerate(x, y, first, second)
+}
+
 // densify samples each source into tiny segments and computes the scene scale,
 // each source's own extent and the vertex-merge tolerance.
 func (a *arranger) densify() {
@@ -1256,11 +1268,12 @@ func (a *arranger) densify() {
 		}
 	}
 	if a.budget.snapshotOnly() != nil {
-		a.budget.preflight(nSegs)
-		a.budget.preflight(nSegs)
+		a.segs = make([]tinySeg, 0, a.budget.preflight(nSegs))
+		a.segDev = make([]float64, 0, a.budget.preflight(nSegs))
+	} else {
+		a.segs = slices.Grow(a.segs, nSegs)
+		a.segDev = slices.Grow(a.segDev, nSegs)
 	}
-	a.segs = slices.Grow(a.segs, nSegs)
-	a.segDev = slices.Grow(a.segDev, nSegs)
 	var splineScratch splineHullScratch
 	for si := range a.sources {
 		a.budget.step(1)
@@ -1494,7 +1507,7 @@ func (a *arranger) intersectWithLinePairFilter(filter bool) {
 				// Parallel: a collinear overlap is a duplicated/coincident edge
 				// that corrupts the planar map — flag it rather than miscount.
 				if mx, my, over := collinearOverlap(si, sj); over {
-					a.flagDegenerate(mx, my, si.src, sj.src)
+					a.flagDegeneratePair(mx, my, si.src, sj.src)
 				}
 				continue
 			}
@@ -1530,7 +1543,7 @@ func (a *arranger) intersectWithLinePairFilter(filter bool) {
 			// sampling (the two curves graze rather than cleanly cross); the
 			// region topology there cannot be trusted, so flag it.
 			if p.sin < 1e-3 {
-				a.flagDegenerate(p.x, p.y, si.src, sj.src)
+				a.flagDegeneratePair(p.x, p.y, si.src, sj.src)
 			}
 			a.noteSampledContact(si.src, sj.src, p.x, p.y)
 			// exact:false — a sampled chord-chord crossing. Both the parameter and
@@ -1590,6 +1603,8 @@ func (a *arranger) analyticPrepass() {
 
 func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 	if a.budget.snapshotOnly() != nil {
+		a.budget.reserve(3)
+		a.budget.reserveRecords(3)
 		a.budget.reserveBytes(768)
 	}
 	a.events = make(map[[2]int][]xEvent)
@@ -1701,7 +1716,7 @@ func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 				if ambiguous {
 					rx, ry := sourceRep(si)
 					sx, sy := sourceRep(sj)
-					a.flagDegenerate((rx+sx)/2, (ry+sy)/2, i, j)
+					a.flagDegeneratePair((rx+sx)/2, (ry+sy)/2, i, j)
 				}
 				var crossings []xEvent
 				for _, e := range events {
@@ -1757,13 +1772,13 @@ func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 					!a.sampledCrossingsExplained(i, j, events) {
 					rx, ry := sourceRep(si)
 					sx, sy := sourceRep(sj)
-					a.flagDegenerate((rx+sx)/2, (ry+sy)/2, i, j)
+					a.flagDegeneratePair((rx+sx)/2, (ry+sy)/2, i, j)
 				}
 			}
 			if ambiguous {
 				rx, ry := sourceRep(si)
 				sx, sy := sourceRep(sj)
-				a.flagDegenerate((rx+sx)/2, (ry+sy)/2, i, j)
+				a.flagDegeneratePair((rx+sx)/2, (ry+sy)/2, i, j)
 			}
 			for _, e := range events {
 				a.budget.step(1)
@@ -1786,7 +1801,7 @@ func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 					// outlines (sharedWall); every other collinear overlap stays flagged
 					// so the authoring defect remains visible.
 					if e.overlap == nil || (si.kind == srcLine && !a.sharedWall(i, j)) {
-						a.flagDegenerate(e.x, e.y, i, j)
+						a.flagDegeneratePair(e.x, e.y, i, j)
 						break
 					}
 					a.resolveCoincidentOverlap(i, j, e)
@@ -1794,6 +1809,9 @@ func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 					var crossing *LineLineCrossing
 					var circleCrossing *LineCircleCrossing
 					if si.kind == srcLine && sj.kind == srcLine && !ambiguous {
+						if a.budget.snapshotOnly() != nil {
+							a.budget.preflight(1)
+						}
 						crossing = &LineLineCrossing{sources: [2]int{i, j}, point: [2]float64{e.x, e.y}}
 					} else if !ambiguous {
 						circleCrossing = a.lineCircleCrossing(i, j, e)
@@ -1845,7 +1863,7 @@ func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 							// into an annulus + inner disk).
 							a.exactPortVerts = chargedAppend(a.budget, a.exactPortVerts, [2]float64{e.x, e.y})
 						default:
-							a.flagDegenerate(e.x, e.y, i, j)
+							a.flagDegeneratePair(e.x, e.y, i, j)
 						}
 					}
 				}
@@ -2310,7 +2328,7 @@ func (a *arranger) refuseExactOnFusedMap() {
 	}
 	a.auditPairLedger()
 	if a.budget.snapshotOnly() != nil {
-		a.budget.preflight(3 * len(a.sources))
+		a.budget.preflight(len(a.sources))
 	}
 	uf := newUnionFind(len(a.sources), a.budget.snapshotOnly())
 	for k, evs := range a.events {
@@ -2882,7 +2900,7 @@ func (a *arranger) certifySuppression(frags []splitFrag) {
 			continue
 		}
 		o.refused = true
-		a.flagDegenerate(o.repX, o.repY, o.named, o.losing)
+		a.flagDegeneratePair(o.repX, o.repY, o.named, o.losing)
 	}
 }
 
@@ -3396,9 +3414,10 @@ type splitFrag struct {
 func (a *arranger) split() {
 	frags := a.splitFragments()
 	if a.budget.snapshotOnly() != nil {
-		a.budget.preflight(len(frags))
+		a.edges = make([]arrEdge, 0, a.budget.preflight(len(frags)))
+	} else {
+		a.edges = slices.Grow(a.edges, len(frags))
 	}
-	a.edges = slices.Grow(a.edges, len(frags))
 	a.certifySuppression(frags)
 	for _, f := range frags {
 		a.budget.step(1)
@@ -3537,11 +3556,14 @@ func (a *arranger) splitFragments() []splitFrag {
 	if math.IsNaN(a.merge) {
 		// A NaN merge tolerance never welds points, so keep every insertion.
 		if a.budget.snapshotOnly() != nil {
-			a.budget.preflight(3 * nPts)
+			a.verts.xs = make([]float64, 0, a.budget.preflight(nPts))
+			a.verts.ys = make([]float64, 0, a.budget.preflight(nPts))
+			a.verts.nextID = make([]int, 0, a.budget.preflight(nPts))
+		} else {
+			a.verts.xs = slices.Grow(a.verts.xs, nPts)
+			a.verts.ys = slices.Grow(a.verts.ys, nPts)
+			a.verts.nextID = slices.Grow(a.verts.nextID, nPts)
 		}
-		a.verts.xs = slices.Grow(a.verts.xs, nPts)
-		a.verts.ys = slices.Grow(a.verts.ys, nPts)
-		a.verts.nextID = slices.Grow(a.verts.nextID, nPts)
 		a.verts.reserveCells(nPts)
 		for _, p := range pts {
 			a.budget.step(1)
@@ -3549,11 +3571,14 @@ func (a *arranger) splitFragments() []splitFrag {
 		}
 	} else {
 		if a.budget.snapshotOnly() != nil {
-			a.budget.preflight(3 * len(pts))
+			a.verts.xs = make([]float64, 0, a.budget.preflight(len(pts)))
+			a.verts.ys = make([]float64, 0, a.budget.preflight(len(pts)))
+			a.verts.nextID = make([]int, 0, a.budget.preflight(len(pts)))
+		} else {
+			a.verts.xs = slices.Grow(a.verts.xs, len(pts))
+			a.verts.ys = slices.Grow(a.verts.ys, len(pts))
+			a.verts.nextID = slices.Grow(a.verts.nextID, len(pts))
 		}
-		a.verts.xs = slices.Grow(a.verts.xs, len(pts))
-		a.verts.ys = slices.Grow(a.verts.ys, len(pts))
-		a.verts.nextID = slices.Grow(a.verts.nextID, len(pts))
 		a.verts.reserveCells(nPts)
 		for _, p := range pts {
 			a.budget.step(1)
@@ -3586,6 +3611,7 @@ func (a *arranger) splitFragments() []splitFrag {
 // order while avoiding sort work for repeated segment boundaries.
 func dedupBoundaryPoints(budget *arrangeBudget, points [][2]float64) [][2]float64 {
 	if budget != nil {
+		budget.snapshotOnly().reserveRecords(uint64(len(points)))
 		budget.reserveBytes(uint64(len(points)) * 32)
 	}
 	seen := make(map[[2]uint64]struct{}, len(points))
@@ -3711,7 +3737,9 @@ func (a *arranger) segBoundaries(i int, bs []cut) []cut {
 	//
 	// The survivors are written over the front of bs: the walk never writes past
 	// the element it is reading, so no second list is needed.
-	a.budget.preflight(len(bs))
+	if a.budget == nil || !a.budget.snapshotClass {
+		a.budget.preflight(len(bs))
+	}
 	uniq := bs[:0]
 	for _, b := range bs {
 		a.budget.step(1)
@@ -3847,9 +3875,14 @@ func (a *arranger) prune() {
 			top = max(top, e.u, e.v)
 		}
 		if a.budget.snapshotOnly() != nil {
-			a.budget.preflight(top + 1)
+			if cap(deg) < top+1 {
+				deg = make([]int, a.budget.preflight(top+1))
+			} else {
+				deg = deg[:top+1]
+			}
+		} else {
+			deg = slices.Grow(deg[:0], top+1)[:top+1]
 		}
-		deg = slices.Grow(deg[:0], top+1)[:top+1]
 		clear(deg)
 		for _, e := range a.edges {
 			a.budget.step(1)
@@ -4022,7 +4055,7 @@ func (a *arranger) sortExactPorts(v int, ring []int) {
 		}
 		if math.Abs(hi.kappa-hj.kappa)*a.scale <= kappaCertifyEps {
 			vx, vy := a.verts.coord(v)
-			a.flagDegenerate(vx, vy, a.edges[hi.edge].src, a.edges[hj.edge].src)
+			a.flagDegeneratePair(vx, vy, a.edges[hi.edge].src, a.edges[hj.edge].src)
 			break
 		}
 	}
@@ -4428,6 +4461,7 @@ func (a *arranger) dedupCoincidentStraightEdges() *coincidentDedupPlan {
 	}
 	if a.budget.snapshotOnly() != nil {
 		a.budget.preflight(len(a.edges))
+		a.budget.preflight(1)
 	}
 	plan := &coincidentDedupPlan{
 		original: slices.Clone(a.edges),
@@ -4805,7 +4839,7 @@ func (a *arranger) extract() *Arrangement {
 							if e.kind != evCross {
 								continue
 							}
-							a.flagDegenerate(e.x, e.y, pair[0], pair[1])
+							a.flagDegeneratePair(e.x, e.y, pair[0], pair[1])
 							flaggedCross[pair] = struct{}{}
 							break
 						}
@@ -4818,6 +4852,9 @@ func (a *arranger) extract() *Arrangement {
 		}
 	}
 
+	if a.budget.snapshotOnly() != nil {
+		a.budget.preflight(1)
+	}
 	arr := &Arrangement{SelfIntersections: a.selfX, Degenerate: a.degenSet}
 	for _, d := range a.degen {
 		a.budget.step(1)
@@ -4915,6 +4952,9 @@ func (a *arranger) extract() *Arrangement {
 	published := make([]bool, a.budget.preflight(len(cycles)))
 	for fi, f := range faces {
 		a.budget.step(1)
+		if a.budget.snapshotOnly() != nil {
+			a.budget.preflight(1)
+		}
 		reg := &Region{Outer: f.boundary, Area: f.area, SelfIntersecting: f.selfX}
 		published[f.id] = true
 		if cycleFace != nil {
@@ -5208,6 +5248,7 @@ func appendBoundaryFragWithCapacity(frags []boundaryFrag, src int, pStart, pEnd 
 		return frags
 	}
 	if denseCapacity > 0 && budget != nil {
+		budget.snapshotOnly().reserveRecords(uint64(denseCapacity))
 		budget.reserveBytes(uint64(denseCapacity) * 256)
 	}
 	dense := make([][2]float64, 0, denseCapacity)
@@ -5297,6 +5338,7 @@ func (a *arranger) makeCycle(hs []int) cycle {
 			src, end = e.src, nextEnd
 		}
 	}
+	a.budget.snapshotOnly().reserveRecords(uint64(capacity))
 	a.budget.reserveBytes(uint64(len(hs)) * 256)
 	denseCapacities := make([]int, 0, capacity)
 	var previousSrc int
@@ -5333,6 +5375,7 @@ func (a *arranger) makeCycle(hs []int) cycle {
 			denseCapacities[n-1] += denseCapacities[0] - 1
 		}
 	}
+	a.budget.snapshotOnly().reserveRecords(uint64(len(hs)))
 	a.budget.reserveBytes(uint64(len(hs)) * 256)
 	c.dense = make([][2]float64, 0, len(hs))
 	// Coalesce consecutive half-edges that share a source into one BoundaryEdge.
@@ -6385,6 +6428,8 @@ func (t *vertexTable) reserveCells(n int) {
 		size *= 2
 	}
 	if t.budget.snapshotOnly() != nil {
+		t.budget.reserve(uint64(size + n/2 + 1))
+		t.budget.reserveRecords(uint64(size + n/2 + 1))
 		t.budget.reserveBytes(uint64(size)*4 + uint64(n/2+1)*64)
 	}
 	t.slots = make([]int32, size)
@@ -6417,6 +6462,8 @@ func (t *vertexTable) cellFor(cx, cy int) int {
 	}
 	if 2*(len(t.cells)+1) > len(t.slots) {
 		if t.budget.snapshotOnly() != nil {
+			t.budget.reserve(uint64(max(64, 2*len(t.slots))))
+			t.budget.reserveRecords(uint64(max(64, 2*len(t.slots))))
 			t.budget.reserveBytes(uint64(max(64, 2*len(t.slots))) * 4)
 		}
 		t.slots = make([]int32, max(64, 2*len(t.slots)))
@@ -6508,6 +6555,9 @@ func newUnionFind(n int, budget *arrangeBudget) *unionFind {
 	for i := range p {
 		budget.step(1)
 		p[i] = i
+	}
+	if budget.snapshotOnly() != nil {
+		budget.preflight(1)
 	}
 	return &unionFind{parent: p, budget: budget}
 }
