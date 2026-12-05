@@ -102,7 +102,6 @@ func (p *ProfileSnapshot) Profiles(ctx context.Context, budget ProfileBudget) ([
 		if err != nil {
 			return nil, err
 		}
-		clone.profileSnapshot, clone.snapshotIndex = p, i
 		out[i] = clone
 	}
 	if err := p.validate(m); err != nil {
@@ -190,7 +189,9 @@ func (p *ProfileSnapshot) union(m *profileSnapshotMeter, indices []int) (*Profil
 	if err != nil {
 		return nil, err
 	}
-	out.profileSnapshot, out.snapshotIndex = p, -1
+	// The publication token is private to this snapshot. The negative index
+	// distinguishes a union from every atomic cell in that publication.
+	out.junctionPublication, out.junctionProfileIndex = p.profiles[0].junctionPublication, -1
 	return out, nil
 }
 
@@ -239,21 +240,23 @@ func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget
 	if err := p.validate(m); err != nil {
 		return nil, err
 	}
-	if candidate == nil || candidate.profileSnapshot != p || candidate.sketch != p.scene.owner {
+	if candidate == nil || len(p.profiles) == 0 || candidate.junctionPublication == nil ||
+		candidate.junctionPublication != p.profiles[0].junctionPublication || candidate.sketch != p.scene.owner {
 		return nil, ErrSnapshotProfile
 	}
 	var canonical *Profile
-	if candidate.snapshotIndex == -1 {
+	index := candidate.junctionProfileIndex
+	if index == -1 {
 		var err error
 		canonical, err = p.union(m, candidate.unionRegionIndices)
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		if candidate.snapshotIndex < 0 || candidate.snapshotIndex >= len(p.profiles) || candidate.unionRegionIndices != nil {
+		if index < 0 || index >= len(p.profiles) || candidate.unionRegionIndices != nil {
 			return nil, ErrSnapshotProfile
 		}
-		canonical = p.profiles[candidate.snapshotIndex]
+		canonical = p.profiles[index]
 	}
 	equal, err := sameSnapshotProfile(m.contextErr, canonical, candidate)
 	if err != nil {
@@ -266,7 +269,6 @@ func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget
 	if err != nil {
 		return nil, err
 	}
-	out.profileSnapshot, out.snapshotIndex = p, candidate.snapshotIndex
 	if err := p.validate(m); err != nil {
 		return nil, err
 	}

@@ -77,8 +77,6 @@ type Profile struct {
 	unionRegionIndices   []int
 	junctionPublication  *junctionPublication
 	junctionProfileIndex int
-	profileSnapshot      *ProfileSnapshot
-	snapshotIndex        int
 }
 
 // UnionRegionIndices returns the positions in Sketch.Profiles used to build

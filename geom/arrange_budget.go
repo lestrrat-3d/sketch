@@ -181,6 +181,10 @@ func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 	if b == nil {
 		return append(dst, values...)
 	}
+	return chargedAppendBounded(b, dst, values)
+}
+
+func chargedAppendBounded[T any](b *arrangeBudget, dst, values []T) []T {
 	if b.snapshotClass {
 		return appendSnapshotRecords(b, dst, values)
 	}
