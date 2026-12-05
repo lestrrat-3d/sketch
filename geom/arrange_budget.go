@@ -15,18 +15,36 @@ type unsupportedLineSceneError struct{}
 func (unsupportedLineSceneError) Error() string { return "unsupported bounded line scene" }
 
 type arrangeBudget struct {
-	contextErr func() error
-	charge     func(uint64) error
-	resources  func(uint64, uint64) error
-	limitErr   error
-	spent      uint64
-	records    uint64
-	bytes      uint64
+	contextErr                        func() error
+	charge                            func(uint64) error
+	resources                         func(uint64, uint64) error
+	limitErr                          error
+	spent                             uint64
+	records                           uint64
+	bytes                             uint64
+	workLimit, recordLimit, byteLimit uint64
+	snapshotClass                     bool
 }
 
 const maxArrangementWork = 1 << 22
 const maxArrangementRecords = 1 << 16
 const maxArrangementBytes = 1 << 26
+
+// snapshotOnly selects the stricter accounting without changing the legacy
+// bounded entry point's resource charges.
+func (b *arrangeBudget) snapshotOnly() *arrangeBudget {
+	if b != nil && b.snapshotClass {
+		return b
+	}
+	return nil
+}
+
+func (b *arrangeBudget) limits() (uint64, uint64, uint64) {
+	if b.workLimit == 0 {
+		return maxArrangementWork, maxArrangementRecords, maxArrangementBytes
+	}
+	return b.workLimit, b.recordLimit, b.byteLimit
+}
 
 type arrangeAbort struct{ err error }
 
@@ -47,7 +65,8 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 	if n > 256 {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
-	if n > maxArrangementWork-b.spent {
+	workLimit, _, _ := b.limits()
+	if n > workLimit-b.spent {
 		if b.limitErr != nil {
 			panic(arrangeAbort{b.limitErr})
 		}
@@ -61,8 +80,12 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 
 func (b *arrangeBudget) preflight(n int) int {
 	if b != nil {
-		if n < 0 || n > maxArrangementRecords {
+		_, records, _ := b.limits()
+		if n < 0 || uint64(n) > records {
 			panic(arrangeAbort{b.limitError()})
+		}
+		if b.snapshotClass {
+			b.reserveRecords(uint64(n))
 		}
 		b.reserveBytes(uint64(n) * 256)
 		b.reserve(uint64(n))
@@ -81,7 +104,8 @@ func (b *arrangeBudget) reserveRecords(n uint64) {
 	if b == nil || n == 0 {
 		return
 	}
-	if n > maxArrangementRecords-b.records {
+	_, records, _ := b.limits()
+	if n > records-b.records {
 		panic(arrangeAbort{b.limitError()})
 	}
 	if b.resources != nil {
@@ -96,7 +120,8 @@ func (b *arrangeBudget) reserveBytes(n uint64) {
 	if b == nil || n == 0 {
 		return
 	}
-	if n > maxArrangementBytes-b.bytes {
+	_, _, bytes := b.limits()
+	if n > bytes-b.bytes {
 		panic(arrangeAbort{b.limitError()})
 	}
 	if b.resources != nil {
@@ -125,8 +150,13 @@ func (b *arrangeBudget) reserveSort(n int) {
 	if b == nil || n < 2 {
 		return
 	}
-	if n > maxArrangementRecords {
+	_, records, _ := b.limits()
+	if uint64(n) > records {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
+	}
+	if b.snapshotClass {
+		b.reserveRecords(2)
+		b.reserveBytes(uint64(n) * 64)
 	}
 	b.reserve(uint64(n) * uint64(n))
 }
@@ -138,11 +168,28 @@ func firstBudget(budgets []*arrangeBudget) *arrangeBudget {
 	return budgets[0]
 }
 
+func cloneArrangementSlice[T any](src []T) []T {
+	if src == nil {
+		return nil
+	}
+	dst := make([]T, len(src))
+	copy(dst, src)
+	return dst
+}
+
 func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 	if b == nil {
 		return append(dst, values...)
 	}
-	if len(dst) > maxArrangementRecords || len(values) > maxArrangementRecords-len(dst) {
+	return chargedAppendBounded(b, dst, values)
+}
+
+func chargedAppendBounded[T any](b *arrangeBudget, dst, values []T) []T {
+	if b.snapshotClass {
+		return appendSnapshotRecords(b, dst, values)
+	}
+	_, records, _ := b.limits()
+	if uint64(len(dst)) > records || uint64(len(values)) > records-uint64(len(dst)) {
 		panic(arrangeAbort{b.limitError()})
 	}
 	for len(values) > 0 {
@@ -157,6 +204,35 @@ func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 			b.reserveBytes(uint64(newCap) * 256)
 		}
 		b.step(uint64(n))
+		dst = append(dst, values[:n]...)
+		values = values[n:]
+	}
+	return dst
+}
+
+// appendSnapshotRecords charges each backing allocation once, including capacity
+// reserved before the first element is appended.
+func appendSnapshotRecords[T any](b *arrangeBudget, dst, values []T) []T {
+	_, limit, _ := b.limits()
+	if uint64(len(dst)) > limit || uint64(len(values)) > limit-uint64(len(dst)) {
+		panic(arrangeAbort{b.limitError()})
+	}
+	for len(values) > 0 {
+		n := min(len(values), 256)
+		b.step(uint64(n))
+		newLen := len(dst) + n
+		if newLen > cap(dst) {
+			newCap := newLen
+			if cap(dst) > 0 && newLen < cap(dst)*2 {
+				newCap = cap(dst) * 2
+			}
+			b.reserveRecords(uint64(newCap))
+			b.reserveBytes(uint64(newCap) * 256)
+			b.reserve(uint64(len(dst)))
+			grown := make([]T, len(dst), newCap)
+			copy(grown, dst)
+			dst = grown
+		}
 		dst = append(dst, values[:n]...)
 		values = values[n:]
 	}

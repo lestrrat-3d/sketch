@@ -53,9 +53,10 @@ func (a *arranger) certifyLineLineCrossings() {
 	// Indexed by vertex id.
 	nv := len(a.verts.xs)
 	for _, e := range a.edges {
+		a.budget.snapshotOnly().step(1)
 		nv = max(nv, e.u+1, e.v+1)
 	}
-	contacts := make([]vertexContact, nv)
+	contacts := make([]vertexContact, a.budget.snapshotOnly().preflight(nv))
 	visit := func(v, src int, cross *LineLineCrossing) {
 		a.budget.step(1)
 		c := &contacts[v]

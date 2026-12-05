@@ -14,6 +14,7 @@ Detail moved out of CLAUDE.md. Read before touching `Sketch.Profiles`, `Boundary
 | Which declared loops contain a region? | Loop containment |
 | When is a profile invalid or stale? | `Valid` is per-region / A profile is a snapshot |
 | How are adjacent profile regions joined? | `Sketch.UnionProfiles` |
+| How can a consumer bound a curved profile union and authentication? | `docs/bounded-profile-snapshot-design.md` (proposed) |
 | Where does OPEN geometry go? | `chains.go` — open boundary chains |
 | Why did my chain get cut in two? | Where a chain walk stops |
 | What decides the order chains come back in? | Direction, order, length and validity |

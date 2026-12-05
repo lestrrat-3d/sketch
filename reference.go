@@ -165,6 +165,7 @@ func (s *Sketch) RefreshReference(p *Point, x, y float64) error {
 	if !p.reference {
 		return ErrNotReference
 	}
+	s.advanceSnapshotGeneration()
 	s.vars[p.xi] = x
 	s.vars[p.yi] = y
 	p.stale = false
@@ -183,6 +184,7 @@ func (s *Sketch) RefreshReferenceCircle(c *Circle, r float64) error {
 	if !c.reference {
 		return ErrNotReference
 	}
+	s.advanceSnapshotGeneration()
 	s.vars[c.ri] = r
 	c.stale = false
 	return nil
@@ -328,6 +330,8 @@ func (s *Sketch) scanReferenceStaleness(rep *VerificationReport) {
 // by re-feeding each unit (the Refresh* methods); a partially refreshed source
 // is still reported stale by [Sketch.Verify].
 func (s *Sketch) MarkStale(source string) {
+	// Even an already-stale reference must invalidate an earlier snapshot.
+	s.advanceSnapshotGeneration()
 	for _, p := range s.points {
 		if p.reference && p.source == source {
 			p.stale = true
@@ -343,5 +347,11 @@ func (s *Sketch) MarkStale(source string) {
 		if c, ok := e.(*Circle); ok {
 			c.stale = true
 		}
+	}
+}
+
+func (s *Sketch) advanceSnapshotGeneration() {
+	if s.snapshotGeneration != ^uint64(0) {
+		s.snapshotGeneration++
 	}
 }

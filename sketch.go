@@ -55,8 +55,9 @@ type Sketch struct {
 	conNames    map[Constraint]string // optional constraint labels (see names.go); not on the constraint itself
 	attachments map[any]attachment    // transient, revision-bound consumer data; never serialized
 
-	entUIDs   map[Entity]uint64 // entity -> its instance identity (see addEntity); in-memory only, never serialized
-	nextEntID uint64            // monotonically increasing uid source; never rewound, never reused
+	entUIDs            map[Entity]uint64 // entity -> its instance identity (see addEntity); in-memory only, never serialized
+	nextEntID          uint64            // monotonically increasing uid source; never rewound, never reused
+	snapshotGeneration uint64            // saturating generation for reference refresh and in-place loading
 }
 
 // addEntity commits a freshly built entity: it stamps the entity with a stable
@@ -97,6 +98,12 @@ func (s *Sketch) addEntity(e Entity) {
 // created plane).
 func newSketch(plane *Plane) *Sketch {
 	s := &Sketch{sys: units.Metric(), pl: plane}
+	s.initOrigin()
+	return s
+}
+
+func newBoundedSketch(plane *Plane) *Sketch {
+	s := &Sketch{sys: units.Metric(), pl: plane, vars: make([]float64, 0, 2), fixed: make([]bool, 0, 2)}
 	s.initOrigin()
 	return s
 }
