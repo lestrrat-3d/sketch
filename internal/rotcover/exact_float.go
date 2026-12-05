@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"math/bits"
-	"unsafe"
 
 	"github.com/lestrrat-3d/sketch/internal/coverarith"
 )
@@ -18,7 +17,8 @@ func ExactFloat(w *coverarith.Workspace, v coverarith.Value) (float64, error) {
 	if w == nil {
 		return 0, coverarith.ErrInvalid
 	}
-	const scratchBytes = 2 * uint64(unsafe.Sizeof([128]uint64{}))
+	// Two 1024-byte limb buffers plus space for the fixed scalar scratch.
+	const scratchBytes = 4096
 	if err := w.Reserve(scratchBytes); err != nil {
 		return 0, err
 	}
