@@ -65,23 +65,18 @@ func RegionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 }
 
 // RegionsBoundedSnapshot uses the finite limits of the bounded profile snapshot
-// class. It shares the same arrangement and accounting as RegionsBounded.
+// class. It captures the input after its first successful charge, before any
+// further charge. It shares the arrangement and accounting of RegionsBounded.
 func RegionsBoundedSnapshot(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	charge func(work, records, bytes uint64) error) (*Arrangement, error) {
 	if ctx == nil || charge == nil || len(curves)+len(closed) > 64 {
 		return nil, ErrArrangementLimit
 	}
-	for i := 0; i < 8; i++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		records, bytes := uint64(0), uint64(0)
-		if i == 0 {
-			records, bytes = 512, 1<<17
-		}
-		if err := charge(256, records, bytes); err != nil {
-			return nil, err
-		}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := charge(2048, 512, 1<<17); err != nil {
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

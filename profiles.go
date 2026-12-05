@@ -447,11 +447,11 @@ func (s *Sketch) buildProfilesWith(ctx context.Context, charge func(uint64) erro
 
 func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	charge func(work, records, bytes uint64) error) (sketchArrangement, error) {
-	return s.buildProfilesAccountedSnapshot(ctx, charge, false)
+	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false)
 }
 
 func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
-	charge func(work, records, bytes uint64) error, snapshot bool) (sketchArrangement, error) {
+	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool) (sketchArrangement, error) {
 	var used uint64
 	take := func(n uint64) error {
 		if charge == nil {
@@ -598,7 +598,14 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 		}
 		var err error
 		if snapshot {
-			arr, err = geom.RegionsBoundedSnapshot(ctx, curves, closed, charge)
+			first := true
+			arr, err = geom.RegionsBoundedSnapshot(ctx, curves, closed, func(work, records, bytes uint64) error {
+				if first {
+					first = false
+					return captureCharge(work, records, bytes)
+				}
+				return charge(work, records, bytes)
+			})
 		} else {
 			arr, err = geom.RegionsBounded(ctx, curves, closed, charge, opts...)
 		}

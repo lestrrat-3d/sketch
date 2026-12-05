@@ -101,7 +101,7 @@ func (s *Sketch) snapshotScene(m *profileSnapshotMeter) (*snapshotScene, error) 
 	// Reserve two complete scans and their storage before reading any scene
 	// member. Charge source string comparisons after the first capture, then
 	// compare with a second capture made without invoking the caller.
-	if err := m.charge(8192, 1024, 1<<20); err != nil {
+	if err := m.reserveCapture(8192, 1024, 1<<20); err != nil {
 		return nil, err
 	}
 	first, sourceBytes, err := s.captureSnapshotScene()
