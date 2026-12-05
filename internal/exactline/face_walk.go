@@ -234,6 +234,7 @@ type areaScratch struct {
 	r       [9]wideRat
 	tmp     [2]wideNat
 	doubled wideNat
+	reduce  reductionScratch
 }
 
 func (f *FaceWalks) cycleArea(first, length int) (Rational, uint64, error) {
@@ -258,6 +259,9 @@ func (f *FaceWalks) cycleArea(first, length int) (Rational, uint64, error) {
 			if err := o.wideRatLoad(&w.r[i], r); err != nil {
 				return Rational{}, 0, err
 			}
+			if err := o.wideReduce(&w.r[i], &w.reduce); err != nil {
+				return Rational{}, 0, err
+			}
 		}
 		if err := o.wideRatMul(&w.r[4], &w.r[0], &w.r[3]); err != nil {
 			return Rational{}, 0, err
@@ -268,7 +272,13 @@ func (f *FaceWalks) cycleArea(first, length int) (Rational, uint64, error) {
 		if err := o.wideRatSub(&w.r[6], &w.r[4], &w.r[5], &w.tmp); err != nil {
 			return Rational{}, 0, err
 		}
+		if err := o.wideReduce(&w.r[6], &w.reduce); err != nil {
+			return Rational{}, 0, err
+		}
 		if err := o.wideRatCombine(&w.r[next], &w.r[acc], &w.r[6], false, &w.tmp); err != nil {
+			return Rational{}, 0, err
+		}
+		if err := o.wideReduce(&w.r[next], &w.reduce); err != nil {
 			return Rational{}, 0, err
 		}
 		acc, next = next, acc
