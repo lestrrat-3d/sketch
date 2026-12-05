@@ -20,9 +20,14 @@ type natural struct {
 	n int
 }
 
-func readNatural(b []byte) natural {
+func (o *Operation) readNatural(b []byte) (natural, error) {
 	var x natural
 	for len(b) > 0 {
+		if x.n%64 == 0 {
+			if err := o.charge(uint64(min(64, (len(b)+3)/4)), 0); err != nil {
+				return natural{}, err
+			}
+		}
 		start := max(0, len(b)-4)
 		var word [4]byte
 		copy(word[4-(len(b)-start):], b[start:])
@@ -31,7 +36,7 @@ func readNatural(b []byte) natural {
 		b = b[:start]
 	}
 	x.trim()
-	return x
+	return x, nil
 }
 
 func (x *natural) trim() {
@@ -237,10 +242,14 @@ func (o *Operation) canonical(r Rational) (Rational, error) {
 		(len(r.Numerator) == 0 && (r.Negative || len(r.Denominator) != 1 || r.Denominator[0] != 1)) {
 		return Rational{}, ErrInvalid
 	}
-	if err := o.charge(uint64((len(r.Numerator)+len(r.Denominator)+3)/4), 0); err != nil {
+	n, err := o.readNatural(r.Numerator)
+	if err != nil {
 		return Rational{}, err
 	}
-	n, d := readNatural(r.Numerator), readNatural(r.Denominator)
+	d, err := o.readNatural(r.Denominator)
+	if err != nil {
+		return Rational{}, err
+	}
 	g, err := o.gcd(n, d)
 	if err != nil {
 		return Rational{}, err
