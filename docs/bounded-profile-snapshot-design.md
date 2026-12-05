@@ -89,6 +89,16 @@ entity fields is checked. Reference refresh, source or stale changes, marker los
 in-place JSON loading must not leave an accepted stale snapshot. The snapshot identity
 is not serialized.
 
+Reserve the bounded scan and its storage before the first scene-member scan. Capture
+the scene without invoking caller code, charge the captured source strings, then capture
+again and refuse a mismatch. The initial reservation precedes the snapshot: if its
+callback changes the scene, the first capture sees the resulting state. Construct a
+private sketch from the captured values and
+arrange and union only that copy. Return the original entity handles by mapping them
+back after the private operation; preserve the publication and junction witnesses.
+Budget callbacks may change and restore the live sketch, but cannot change the geometry
+read by the private arrangement. A final scene comparison refuses a persistent change.
+
 Sketch does not support concurrent mutation during a snapshot operation. Detect a
 change between the charged pre-scan and completed publication by comparing the full
 seal again before returning; return a stale-scene error and no result. Snapshot methods

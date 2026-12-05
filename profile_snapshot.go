@@ -9,13 +9,17 @@ import (
 // ProfileSnapshot owns a bounded publication and its source scene seal.
 // The source Sketch must not be mutated concurrently with its methods.
 type ProfileSnapshot struct {
-	scene    *snapshotScene
-	profiles []*Profile
+	scene          *snapshotScene
+	profiles       []*Profile
+	frozen         *Sketch
+	frozenProfiles []*Profile
+	original       map[Entity]Entity
 }
 
 // ProfileSnapshotContext publishes regions for a bounded line, arc and circle
 // scene. The receiver, context and budget must not be nil. Declared loops and
-// derived planes are outside this class.
+// derived planes are outside this class. The first budget reservation precedes
+// scene capture; later callbacks cannot change the captured arrangement input.
 func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudget) (*ProfileSnapshot, error) {
 	if s == nil || ctx == nil || budget == nil {
 		return nil, ErrSnapshotScene
@@ -25,12 +29,26 @@ func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudge
 	if err != nil {
 		return nil, err
 	}
-	if err := m.charge(0, uint64(len(s.ents)+len(s.points)+1), uint64(len(s.ents)+len(s.points)+1)*256); err != nil {
-		return nil, err
-	}
-	result, err := s.buildProfilesAccountedSnapshot(ctx, m.charge, true)
+	frozen, original, err := before.frozenSketch(m)
 	if err != nil {
 		return nil, err
+	}
+	if err := m.charge(0, uint64(len(before.entities)+len(before.points)+1), uint64(len(before.entities)+len(before.points)+1)*256); err != nil {
+		return nil, err
+	}
+	result, err := frozen.buildProfilesAccountedSnapshot(ctx, m.charge, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.charge(uint64(len(result.profiles)+1), uint64(len(result.profiles)+1), 256+uint64(len(result.profiles))*16); err != nil {
+		return nil, err
+	}
+	profiles := make([]*Profile, len(result.profiles))
+	for i, profile := range result.profiles {
+		profiles[i], err = before.publishFrozenProfile(m, profile, original)
+		if err != nil {
+			return nil, err
+		}
 	}
 	after, err := s.snapshotScene(m)
 	if err != nil {
@@ -39,7 +57,7 @@ func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudge
 	if !before.matches(after) {
 		return nil, ErrSnapshotStale
 	}
-	p := &ProfileSnapshot{scene: before, profiles: result.profiles}
+	p := &ProfileSnapshot{scene: before, profiles: profiles, frozen: frozen, frozenProfiles: result.profiles, original: original}
 	return p, nil
 }
 
@@ -96,10 +114,17 @@ func (p *ProfileSnapshot) Union(ctx context.Context, budget ProfileBudget, indic
 		return nil, ErrSnapshotScene
 	}
 	m := &profileSnapshotMeter{contextErr: ctx.Err, budget: budget}
+	if len(indices) < 2 || len(indices) > 1024 {
+		return nil, ErrSnapshotProfile
+	}
+	if err := m.charge(uint64(len(indices)), uint64(len(indices)), uint64(len(indices))*16); err != nil {
+		return nil, err
+	}
+	selected := slices.Clone(indices)
 	if err := p.validate(m); err != nil {
 		return nil, err
 	}
-	out, err := p.union(m, indices)
+	out, err := p.union(m, selected)
 	if err != nil {
 		return nil, err
 	}
@@ -144,14 +169,14 @@ func (p *ProfileSnapshot) union(m *profileSnapshotMeter, indices []int) (*Profil
 	if err := m.charge(16*edges*edges+2048*edges, 8*edges+1, 65536*edges+1024); err != nil {
 		return nil, err
 	}
-	out, err := unionCellsWithContext(m.contextErr, p.scene.owner, p.profiles, selected)
+	out, err := unionCellsWithContext(m.contextErr, p.frozen, p.frozenProfiles, selected)
 	if err != nil {
 		return nil, err
 	}
 	if err := m.contextErr(); err != nil {
 		return nil, err
 	}
-	out, err = cloneSnapshotProfile(m, out)
+	out, err = p.scene.publishFrozenProfile(m, out, p.original)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +269,7 @@ func chargeSnapshotProfile(m *profileSnapshotMeter, p *Profile) error {
 	if count > 1<<18 {
 		return ErrProfileBudgetExceeded
 	}
-	if err := m.charge(count, count, count*512); err != nil {
+	if err := m.charge(4*count, count, count*512); err != nil {
 		return err
 	}
 	check := func(edges []BoundaryEdge) error {
@@ -252,7 +277,7 @@ func chargeSnapshotProfile(m *profileSnapshotMeter, p *Profile) error {
 			if uint64(len(e.Polyline)) > 1<<18 {
 				return ErrProfileBudgetExceeded
 			}
-			if err := m.charge(uint64(len(e.Polyline)), uint64(len(e.Polyline)), uint64(len(e.Polyline))*32); err != nil {
+			if err := m.charge(4*uint64(len(e.Polyline)), uint64(len(e.Polyline)), uint64(len(e.Polyline))*32); err != nil {
 				return err
 			}
 		}

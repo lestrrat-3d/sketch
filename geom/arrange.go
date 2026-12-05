@@ -68,7 +68,39 @@ func RegionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 // class. It shares the same arrangement and accounting as RegionsBounded.
 func RegionsBoundedSnapshot(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	charge func(work, records, bytes uint64) error) (*Arrangement, error) {
-	return regionsBounded(ctx, curves, closed, charge, true)
+	if ctx == nil || charge == nil || len(curves)+len(closed) > 64 {
+		return nil, ErrArrangementLimit
+	}
+	for i := 0; i < 8; i++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		records, bytes := uint64(0), uint64(0)
+		if i == 0 {
+			records, bytes = 512, 1<<17
+		}
+		if err := charge(256, records, bytes); err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	frozen, err := freezeBoundedScene(curves, closed)
+	if err != nil {
+		return nil, err
+	}
+	arr, err := regionsBounded(ctx, frozen.open, frozen.closed, charge, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !frozen.matches(curves, closed) {
+		return nil, ErrArrangementLimit
+	}
+	return arr, nil
 }
 
 func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
@@ -92,6 +124,7 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	if snapshot {
 		budget.workLimit, budget.recordLimit, budget.byteLimit = 1<<25, 1<<18, 1<<26
 		budget.snapshotClass = true
+		budget.spent, budget.records, budget.bytes = 2048, 512, 1<<17
 		if len(curves)+len(closed) > 64 {
 			return nil, ErrArrangementLimit
 		}
