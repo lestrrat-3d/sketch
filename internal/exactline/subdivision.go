@@ -189,6 +189,9 @@ func (s *Snapshot) Subdivide() (*Subdivision, error) {
 	if s.closed {
 		return nil, ErrClosed
 	}
+	if s.extended {
+		return nil, ErrUnsupportedTopology
+	}
 	amount := uint64(unsafe.Sizeof(Subdivision{}))
 	if err := o.charge(1, 1); err != nil {
 		return nil, err
