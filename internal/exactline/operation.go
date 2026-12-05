@@ -14,12 +14,15 @@ var (
 	ErrClosed      = errors.New("exactline: handle is closed")
 	ErrOutstanding = errors.New("exactline: outstanding handles")
 	ErrForeign     = errors.New("exactline: foreign handle")
+	ErrShortBuffer = errors.New("exactline: short output buffer")
 )
 
 const (
-	maxWork    = uint64(1) << 34
-	maxRecords = uint64(1) << 24
-	maxBytes   = uint64(1) << 29
+	maxWork          = uint64(1) << 34
+	maxRecords       = uint64(1) << 24
+	maxBytes         = uint64(1) << 29
+	operationBytes   = uint64(128)
+	reservationBytes = uint64(32)
 )
 
 // Limits bounds cumulative work and records and simultaneous logical bytes.
@@ -58,7 +61,10 @@ func NewOperation(ctx context.Context, limits Limits) (*Operation, error) {
 	limits.Work = min(limits.Work, maxWork)
 	limits.Records = min(limits.Records, maxRecords)
 	limits.Bytes = min(limits.Bytes, maxBytes)
-	return &Operation{ctx: ctx, limits: limits}, nil
+	if limits.Bytes < operationBytes {
+		return nil, ErrLimit
+	}
+	return &Operation{ctx: ctx, limits: limits, usage: Usage{Bytes: operationBytes, PeakBytes: operationBytes}}, nil
 }
 
 // enter serializes public entry. Cleanup uses work=false so it remains possible
@@ -85,6 +91,11 @@ func (o *Operation) enter(work bool) error {
 
 func (o *Operation) leave() { o.busy.Store(false) }
 
+func (o *Operation) limit() error {
+	o.failed = ErrLimit
+	return ErrLimit
+}
+
 func (o *Operation) check() error {
 	if o.failed != nil {
 		return o.failed
@@ -101,8 +112,7 @@ func (o *Operation) charge(work, records uint64) error {
 		return err
 	}
 	if work > o.limits.Work-o.usage.Work || records > o.limits.Records-o.usage.Records {
-		o.failed = ErrLimit
-		return ErrLimit
+		return o.limit()
 	}
 	o.usage.Work += work
 	o.usage.Records += records
@@ -114,8 +124,7 @@ func (o *Operation) reserve(bytes uint64) error {
 		return err
 	}
 	if bytes > o.limits.Bytes-o.usage.Bytes {
-		o.failed = ErrLimit
-		return ErrLimit
+		return o.limit()
 	}
 	o.usage.Bytes += bytes
 	o.usage.PeakBytes = max(o.usage.PeakBytes, o.usage.Bytes)
@@ -144,11 +153,14 @@ func (o *Operation) Reserve(bytes uint64) (*Reservation, error) {
 		return nil, err
 	}
 	defer o.leave()
-	if err := o.reserve(bytes); err != nil {
+	if bytes > maxBytes-reservationBytes {
+		return nil, o.limit()
+	}
+	if err := o.reserve(bytes + reservationBytes); err != nil {
 		return nil, err
 	}
 	o.outstanding++
-	return &Reservation{owner: o, bytes: bytes}, nil
+	return &Reservation{owner: o, bytes: bytes + reservationBytes}, nil
 }
 
 // Close releases a reservation even after operation failure. Nil and repeated
@@ -201,6 +213,7 @@ func (o *Operation) Close() error {
 	if o.outstanding != 0 {
 		return ErrOutstanding
 	}
+	o.usage.Bytes -= operationBytes
 	o.closed = true
 	return nil
 }

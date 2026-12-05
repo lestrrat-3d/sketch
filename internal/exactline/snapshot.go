@@ -49,8 +49,11 @@ func rationals(l *Line) [4]*Rational {
 
 func (o *Operation) preflight(in Scene) (sceneSize, error) {
 	var size sceneSize
-	if len(in.Sources) == 0 || len(in.Sources) > 256 {
+	if len(in.Sources) == 0 {
 		return size, ErrInvalid
+	}
+	if len(in.Sources) > 256 {
+		return size, o.limit()
 	}
 	size.sources = uint64(len(in.Sources))
 	for i := range in.Sources {
@@ -58,8 +61,11 @@ func (o *Operation) preflight(in Scene) (sceneSize, error) {
 			return sceneSize{}, err
 		}
 		src := &in.Sources[i]
-		if len(src.Loops) == 0 || uint64(len(src.Loops)) > 8192-size.loops {
+		if len(src.Loops) == 0 {
 			return sceneSize{}, ErrInvalid
+		}
+		if uint64(len(src.Loops)) > 8192-size.loops {
+			return sceneSize{}, o.limit()
 		}
 		size.loops += uint64(len(src.Loops))
 		for j := range src.Loops {
@@ -67,8 +73,11 @@ func (o *Operation) preflight(in Scene) (sceneSize, error) {
 				return sceneSize{}, err
 			}
 			loop := &src.Loops[j]
-			if len(loop.Lines) < 3 || uint64(len(loop.Lines)) > 32768-size.lines {
+			if len(loop.Lines) < 3 {
 				return sceneSize{}, ErrInvalid
+			}
+			if uint64(len(loop.Lines)) > 32768-size.lines {
+				return sceneSize{}, o.limit()
 			}
 			size.lines += uint64(len(loop.Lines))
 			for k := range loop.Lines {
@@ -77,7 +86,7 @@ func (o *Operation) preflight(in Scene) (sceneSize, error) {
 				}
 				for _, r := range rationals(&loop.Lines[k]) {
 					if len(r.Numerator) > inputBits/8 || len(r.Denominator) > inputBits/8 {
-						return sceneSize{}, ErrInvalid
+						return sceneSize{}, o.limit()
 					}
 					size.magnitude += uint64(len(r.Numerator) + len(r.Denominator))
 				}
@@ -139,18 +148,48 @@ func (o *Operation) copyScene(in Scene, size sceneSize) (Scene, error) {
 	return out, nil
 }
 
-func sameRational(a, b Rational) bool {
-	return a.Negative == b.Negative && bytes.Equal(a.Numerator, b.Numerator) &&
-		bytes.Equal(a.Denominator, b.Denominator)
+func (o *Operation) equalBytes(a, b []byte) (bool, error) {
+	if len(a) != len(b) {
+		return false, nil
+	}
+	for at := 0; at < len(a); {
+		n := min(256, len(a)-at)
+		if err := o.charge(uint64(n), 0); err != nil {
+			return false, err
+		}
+		if !bytes.Equal(a[at:at+n], b[at:at+n]) {
+			return false, nil
+		}
+		at += n
+	}
+	return true, nil
 }
 
-func samePoint(a, b Point) bool {
-	return sameRational(a.X, b.X) && sameRational(a.Y, b.Y)
+func (o *Operation) sameRational(a, b Rational) (bool, error) {
+	if a.Negative != b.Negative {
+		return false, nil
+	}
+	equal, err := o.equalBytes(a.Numerator, b.Numerator)
+	if err != nil || !equal {
+		return equal, err
+	}
+	return o.equalBytes(a.Denominator, b.Denominator)
+}
+
+func (o *Operation) samePoint(a, b Point) (bool, error) {
+	equal, err := o.sameRational(a.X, b.X)
+	if err != nil || !equal {
+		return equal, err
+	}
+	return o.sameRational(a.Y, b.Y)
 }
 
 func (o *Operation) normalize(in Scene) error {
 	sources := make(map[uint64]struct{}, len(in.Sources))
 	for i := range in.Sources {
+		if err := o.charge(1, 1); err != nil {
+			return err
+		}
 		src := &in.Sources[i]
 		if _, ok := sources[src.ID]; ok {
 			return ErrInvalid
@@ -159,6 +198,9 @@ func (o *Operation) normalize(in Scene) error {
 		loops := make(map[uint64]struct{}, len(src.Loops))
 		lines := make(map[uint64]struct{})
 		for j := range src.Loops {
+			if err := o.charge(1, 1); err != nil {
+				return err
+			}
 			loop := &src.Loops[j]
 			if _, ok := loops[loop.ID]; ok {
 				return ErrInvalid
@@ -186,7 +228,15 @@ func (o *Operation) normalize(in Scene) error {
 					return err
 				}
 				line, next := loop.Lines[k], loop.Lines[(k+1)%len(loop.Lines)]
-				if samePoint(line.Start, line.End) || !samePoint(line.End, next.Start) {
+				zero, err := o.samePoint(line.Start, line.End)
+				if err != nil {
+					return err
+				}
+				closed, err := o.samePoint(line.End, next.Start)
+				if err != nil {
+					return err
+				}
+				if zero || !closed {
 					return ErrInvalid
 				}
 			}
@@ -276,7 +326,18 @@ func (s *Snapshot) Authenticate(in Scene) error {
 					return err
 				}
 				u, v := x.Lines[k], y.Lines[k]
-				if u.ID != v.ID || !samePoint(u.Start, v.Start) || !samePoint(u.End, v.End) {
+				if u.ID != v.ID {
+					return ErrInvalid
+				}
+				start, err := o.samePoint(u.Start, v.Start)
+				if err != nil {
+					return err
+				}
+				end, err := o.samePoint(u.End, v.End)
+				if err != nil {
+					return err
+				}
+				if !start || !end {
 					return ErrInvalid
 				}
 			}

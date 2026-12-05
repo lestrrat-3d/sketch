@@ -24,8 +24,9 @@ change fill. The caller must authenticate the source, its coordinate system, pla
 closing paths and extents. Sketch authenticates only the copied line data and the
 identity of records it creates. Unsupported or unproved topology is refused.
 
-On 2026-12-05, open Sketch PR #339 was inspected at head `249089b1fff79764b74b051f1219fbda3dbf7a5d`.
-Recheck the merged implementation before reuse; its branch is still changing.
+Sketch PR #339 was inspected at head `249089b1fff79764b74b051f1219fbda3dbf7a5d`
+and merged as `906ff4c700b3e45854146454d9049298e35726d5`. Recheck the implementation
+before extracting common code.
 
 | Existing work | Reuse or dependency |
 |---|---|
@@ -35,9 +36,8 @@ Recheck the merged implementation before reuse; its branch is still changing.
 | #339 limits | Its 64 entities, 128 points, 258 variables, 3,072 sampled segments and per-arrangement `2^25` work, `2^18` records and `2^26` estimated bytes do not admit the observed 1,376 lines. Raising one limit is insufficient. |
 | Scratch `exactlineproto` | Use as an illustration of candidate algorithms and tests only. It consumes floats, uses unmetered `math/big`, supports a connected case, and is not a certificate. |
 
-Step 1 does not depend on #339 merging: it takes rational value records, not
-`*Sketch`, entities, or declared Sketch loops. If common meter or capture code is
-extracted from #339, depend on the reviewed merged revision and verify every rule
+Step 1 takes rational value records, not `*Sketch`, entities, or declared Sketch
+loops. If common meter or capture code is extracted from #339, verify every rule
 below; do not copy its limits or claim its snapshot certifies this scene. Existing
 `Profiles`, `ProfileSnapshot`, and their uncounted behavior stay unchanged.
 
@@ -89,6 +89,10 @@ in a package owned by Sketch; it must preserve these semantics. A nil or typed-n
 context or receiver is invalid, except `Close` as specified below. Return an ordinary
 error, never panic. No
 constructor, accessor, or serialization of ordinary values creates a snapshot seal.
+The disabled first implementation is `internal/exactline`: its names `Operation`,
+`Limits`, `Scene`, `Point`, `Line`, `Loop`, `Source`, `Snapshot`, `LineInfo`,
+`NewOperation` and `NewSnapshot` correspond to the design names above. It has no
+public Union dispatch or ordinary Sketch profile conversion.
 
 Numerator and denominator are unsigned magnitudes, without leading zero bytes; zero
 numerator is an empty slice, has `Negative=false`, and has denominator `{1}`. A
@@ -268,6 +272,13 @@ call may sit between polls. Charge exact observed chunks, or a proved conservati
 bound before the chunk. Enumerate and charge every pair tested, rejected box, event,
 retry and output. Prove these loops' bounds and test cancellation within maximum-size
 multiply, division, GCD and sort before claiming the polling interval.
+
+Step 1 uses fixed 4,096-bit integer arrays, binary GCD and exact binary long division
+to reduce input fractions. It does not multiply or sort rationals. Steps 2–4 must add
+the separately charged multiplication, comparison and sorting operations and their
+larger intermediate limit before using them. The operation itself reserves 128 logical
+bytes; each caller reservation token reserves 32 logical bytes in addition to the
+caller's requested amount.
 
 These are **private trial ceilings**, not measured defaults or promises of successful
 admission. Enforce both the per-call ceilings and any smaller caller limits. Their purpose

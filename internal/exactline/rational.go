@@ -117,6 +117,9 @@ func (o *Operation) subtract(a, b *natural) error {
 // gcd uses binary GCD. Its limb loops are limited to 128 words and charge
 // before each loop; the input cap bounds each individual operation.
 func (o *Operation) gcd(a, b natural) (natural, error) {
+	if err := o.charge(256, 0); err != nil {
+		return natural{}, err
+	}
 	if a.n == 0 {
 		return b, nil
 	}
@@ -133,6 +136,9 @@ func (o *Operation) gcd(a, b natural) (natural, error) {
 			return natural{}, err
 		}
 		if c > 0 {
+			if err := o.charge(256, 0); err != nil {
+				return natural{}, err
+			}
 			a, b = b, a
 		}
 		if err := o.subtract(&b, &a); err != nil {
@@ -166,6 +172,9 @@ func (o *Operation) gcd(a, b natural) (natural, error) {
 
 // divideExact performs binary long division after gcd has proved divisibility.
 func (o *Operation) divideExact(a, d natural) (natural, error) {
+	if err := o.charge(256, 0); err != nil {
+		return natural{}, err
+	}
 	var q, rem natural
 	for bit := a.bitLen() - 1; bit >= 0; bit-- {
 		if err := o.charge(uint64(rem.n+2), 0); err != nil {
@@ -179,7 +188,7 @@ func (o *Operation) divideExact(a, d natural) (natural, error) {
 		}
 		if carry != 0 {
 			if rem.n == inputWords {
-				return natural{}, ErrLimit
+				return natural{}, o.limit()
 			}
 			rem.w[rem.n] = carry
 			rem.n++
@@ -207,12 +216,16 @@ func (o *Operation) divideExact(a, d natural) (natural, error) {
 
 func (o *Operation) bytes(x *natural) ([]byte, error) {
 	n := (x.bitLen() + 7) / 8
-	if err := o.charge(uint64(n), 0); err != nil {
-		return nil, err
-	}
 	out := make([]byte, n)
-	for i := 0; i < n; i++ {
-		out[n-1-i] = byte(x.w[i/4] >> uint((i%4)*8))
+	for at := 0; at < n; {
+		chunk := min(256, n-at)
+		if err := o.charge(uint64(chunk), 0); err != nil {
+			return nil, err
+		}
+		for i := at; i < at+chunk; i++ {
+			out[n-1-i] = byte(x.w[i/4] >> uint((i%4)*8))
+		}
+		at += chunk
 	}
 	return out, nil
 }
@@ -223,6 +236,9 @@ func (o *Operation) canonical(r Rational) (Rational, error) {
 		(len(r.Numerator) != 0 && r.Numerator[0] == 0) ||
 		(len(r.Numerator) == 0 && (r.Negative || len(r.Denominator) != 1 || r.Denominator[0] != 1)) {
 		return Rational{}, ErrInvalid
+	}
+	if err := o.charge(uint64((len(r.Numerator)+len(r.Denominator)+3)/4), 0); err != nil {
+		return Rational{}, err
 	}
 	n, d := readNatural(r.Numerator), readNatural(r.Denominator)
 	g, err := o.gcd(n, d)
