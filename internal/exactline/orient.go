@@ -30,6 +30,13 @@ func (o *Operation) wideLoad(dst *wideNat, src []byte) error {
 		return o.limit()
 	}
 	dst.n = (len(src) + 3) / 4
+	for start := 0; start < dst.n; start += 256 {
+		end := min(dst.n, start+256)
+		if err := o.charge(uint64(end-start), 0); err != nil {
+			return err
+		}
+		clear(dst.w[start:end])
+	}
 	for i := 0; i < len(src); i++ {
 		if i%256 == 0 {
 			if err := o.charge(uint64(min(256, len(src)-i)), 0); err != nil {
@@ -273,16 +280,25 @@ func (s *Snapshot) Orientation(a, b, c Vertex) (int, error) {
 
 func (s *Snapshot) orientationLocked(a, b, c Vertex) (int, error) {
 	o := s.owner
-	values := [6]Rational{}
+	var points [3]Point
 	for i, v := range [3]Vertex{a, b, c} {
 		for k := range 2 {
 			x, err := s.coordinateAt(Coordinate{Line: v.Line, End: v.End, Y: k == 1})
 			if err != nil {
 				return 0, err
 			}
-			values[2*i+k] = x
+			if k == 0 {
+				points[i].X = x
+			} else {
+				points[i].Y = x
+			}
 		}
 	}
+	return o.orientationPoints(points[0], points[1], points[2])
+}
+
+func (o *Operation) orientationPoints(a, b, c Point) (int, error) {
+	values := [6]Rational{a.X, a.Y, b.X, b.Y, c.X, c.Y}
 	amount := uint64(unsafe.Sizeof(orientationScratch{}))
 	if err := o.reserve(amount); err != nil {
 		return 0, err
