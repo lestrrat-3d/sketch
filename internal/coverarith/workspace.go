@@ -9,7 +9,9 @@ import (
 )
 
 const (
-	// MaxBytes includes the workspace, its records and caller reservations.
+	// MaxBytes bounds accounted workspace, record and caller reservation sizes.
+	// It is not a hard bound on heap or process memory, which includes Go runtime
+	// and allocator overhead and any caller allocations outside reservations.
 	MaxBytes = 64 << 20
 	// MaxOperations is the maximum number of charged limb operations.
 	MaxOperations = 50_000_000
@@ -105,7 +107,8 @@ func (w *Workspace) Release(n uint64) error {
 	return nil
 }
 
-// Usage reports currently reserved bytes and charged limb operations.
+// Usage reports accounted bytes and charged limb operations. Accounted bytes
+// exclude allocator overhead and caller allocations outside reservations.
 func (w *Workspace) Usage() (uint64, uint64) { return w.bytes, w.operations }
 
 // Mark returns a point to which records may later be rewound.

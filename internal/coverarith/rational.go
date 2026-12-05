@@ -272,10 +272,10 @@ func (w *Workspace) Words(v Value, numerator, denominator []uint64) (int, int, b
 	if err := w.Charge(uint64(x.n.n + x.d.n)); err != nil {
 		return 0, 0, false, err
 	}
-	copy(numerator, x.n.d[:x.n.n])
-	copy(denominator, x.d.d[:x.d.n])
 	if err := w.check(); err != nil {
 		return 0, 0, false, err
 	}
+	copy(numerator, x.n.d[:x.n.n])
+	copy(denominator, x.d.d[:x.d.n])
 	return x.n.n, x.d.n, x.negative, nil
 }
