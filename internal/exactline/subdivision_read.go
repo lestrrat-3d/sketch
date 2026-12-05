@@ -78,7 +78,7 @@ func (g *Subdivision) Use(edge, index int) (EdgeUse, error) {
 		if err := o.check(); err != nil {
 			return EdgeUse{}, err
 		}
-		return EdgeUse{SourceID: u.source, LoopID: u.loop, LineID: u.line, Forward: u.forward}, nil
+		return EdgeUse{SourceID: u.source, LoopID: u.loop, LineID: u.line, Forward: u.forward, Open: u.open, Label: u.label}, nil
 	}
 	return EdgeUse{}, ErrInvalid
 }

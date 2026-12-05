@@ -46,7 +46,22 @@ func (g *Subdivision) Parameters(edge, index int) (Rational, Rational, error) {
 	}
 	var line Line
 	found = false
+	if use.open {
+		for _, segment := range g.snapshot.segments {
+			if err := o.charge(1, 0); err != nil {
+				return Rational{}, Rational{}, err
+			}
+			if segment.ID == use.line {
+				line = Line{ID: segment.ID, Start: segment.Start, End: segment.End}
+				found = true
+				break
+			}
+		}
+	}
 	for _, src := range g.snapshot.scene.Sources {
+		if use.open {
+			break
+		}
 		if err := o.charge(1, 0); err != nil {
 			return Rational{}, Rational{}, err
 		}

@@ -19,11 +19,15 @@ type subdivisionUse struct {
 	edge               int
 	source, loop, line uint64
 	forward            bool
+	open               bool
+	label              uint64
 }
 type subdivisionLine struct {
 	a, b               Point
 	source, loop, line uint64
 	aID, bID           int
+	open               bool
+	label              uint64
 }
 type subdivisionCut struct{ line, point int }
 
@@ -43,6 +47,8 @@ type EdgeInfo struct {
 type EdgeUse struct {
 	SourceID, LoopID, LineID uint64
 	Forward                  bool
+	Open                     bool
+	Label                    uint64
 }
 
 // appendAccounted reserves a new backing array before growth and accounts for
@@ -189,9 +195,6 @@ func (s *Snapshot) Subdivide() (*Subdivision, error) {
 	if s.closed {
 		return nil, ErrClosed
 	}
-	if s.extended {
-		return nil, ErrUnsupportedTopology
-	}
 	amount := uint64(unsafe.Sizeof(Subdivision{}))
 	if err := o.charge(1, 1); err != nil {
 		return nil, err
@@ -238,6 +241,27 @@ func (s *Snapshot) Subdivide() (*Subdivision, error) {
 					return nil, err
 				}
 			}
+		}
+	}
+	for _, segment := range s.segments {
+		a, err := g.addPoint(segment.Start)
+		if err != nil {
+			return nil, err
+		}
+		b, err := g.addPoint(segment.End)
+		if err != nil {
+			return nil, err
+		}
+		idx := len(lines)
+		lines, err = appendAccounted(o, &tempBytes, lines, subdivisionLine{a: segment.Start, b: segment.End, line: segment.ID, aID: a, bID: b, open: true, label: segment.Label})
+		if err != nil {
+			return nil, err
+		}
+		if err = addCut(idx, a); err != nil {
+			return nil, err
+		}
+		if err = addCut(idx, b); err != nil {
+			return nil, err
 		}
 	}
 	for i := range lines {
@@ -389,13 +413,18 @@ func (s *Snapshot) Subdivide() (*Subdivision, error) {
 					return nil, err
 				}
 			}
-			g.uses, err = appendAccounted(o, &g.bytes, g.uses, subdivisionUse{edge: edge, source: line.source, loop: line.loop, line: line.line, forward: a == lo})
+			g.uses, err = appendAccounted(o, &g.bytes, g.uses, subdivisionUse{edge: edge, source: line.source, loop: line.loop, line: line.line, forward: a == lo, open: line.open, label: line.label})
 			if err != nil {
 				o.usage.Bytes -= idsBytes
 				return nil, err
 			}
 		}
 		o.usage.Bytes -= idsBytes
+	}
+	if s.extended {
+		if err := g.refuseBridges(); err != nil {
+			return nil, err
+		}
 	}
 	if err := o.check(); err != nil {
 		return nil, err

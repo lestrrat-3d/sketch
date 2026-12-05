@@ -130,6 +130,16 @@ func (s *Snapshot) coordinateAt(c Coordinate) (Rational, error) {
 			return p.X, nil
 		}
 	}
+	if index < uint64(len(s.segments)) {
+		p := s.segments[index].Start
+		if c.End {
+			p = s.segments[index].End
+		}
+		if c.Y {
+			return p.Y, nil
+		}
+		return p.X, nil
+	}
 	return Rational{}, ErrInvalid
 }
 

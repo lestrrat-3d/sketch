@@ -112,6 +112,9 @@ func (f *FaceWalks) Classify() (*Membership, error) {
 				if u.edge != edge {
 					continue
 				}
+				if u.open {
+					continue
+				}
 				ord, err := m.sourceOrdinal(u.source)
 				if err != nil {
 					return nil, err
