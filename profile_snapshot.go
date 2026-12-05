@@ -109,6 +109,8 @@ func (p *ProfileSnapshot) Profiles(ctx context.Context, budget ProfileBudget) ([
 }
 
 // Union joins distinct indices in this exact snapshot, returning one connected profile.
+// It captures indices after the first successful budget reservation. Later budget
+// callbacks cannot change the selection used by the operation.
 func (p *ProfileSnapshot) Union(ctx context.Context, budget ProfileBudget, indices ...int) (*Profile, error) {
 	if ctx == nil || budget == nil {
 		return nil, ErrSnapshotScene
@@ -117,10 +119,14 @@ func (p *ProfileSnapshot) Union(ctx context.Context, budget ProfileBudget, indic
 	if len(indices) < 2 || len(indices) > 1024 {
 		return nil, ErrSnapshotProfile
 	}
-	if err := m.charge(uint64(len(indices)), uint64(len(indices)), uint64(len(indices))*16); err != nil {
+	if err := m.reserveCapture(uint64(len(indices)), uint64(len(indices)), uint64(len(indices))*16); err != nil {
 		return nil, err
 	}
-	selected := slices.Clone(indices)
+	remaining := len(indices)
+	selected, err := captureSnapshotSlice(m.contextErr, indices, &remaining)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.validate(m); err != nil {
 		return nil, err
 	}
@@ -204,11 +210,28 @@ func unionCellsWithContext(contextErr func() error, s *Sketch, cells []*Profile,
 }
 
 // Authenticate validates the full candidate and returns an independent trusted copy.
+// It captures the candidate after the first successful budget reservation. Success
+// means that captured candidate matched; later callbacks cannot change that input.
+// The initial reservation charges 262144 work units, 16384 records and 8 MiB. The
+// captured candidate may contain at most 16384 slice elements in total.
 func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget, candidate *Profile) (*Profile, error) {
 	if ctx == nil || budget == nil {
 		return nil, ErrSnapshotScene
 	}
 	m := &profileSnapshotMeter{contextErr: ctx.Err, budget: budget}
+	if candidate == nil {
+		return nil, ErrSnapshotProfile
+	}
+	// Reserve the entire bounded capture and comparison in one callback. No
+	// caller callback runs while the nested candidate slices are copied.
+	if err := m.reserveCapture(16*snapshotCandidateLimit, snapshotCandidateLimit,
+		512*snapshotCandidateLimit); err != nil {
+		return nil, err
+	}
+	candidate, err := captureSnapshotCandidate(m.contextErr, candidate)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.validate(m); err != nil {
 		return nil, err
 	}
@@ -228,9 +251,6 @@ func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget
 		}
 		canonical = p.profiles[candidate.snapshotIndex]
 	}
-	if err := chargeSnapshotProfile(m, candidate); err != nil {
-		return nil, err
-	}
 	equal, err := sameSnapshotProfile(m.contextErr, canonical, candidate)
 	if err != nil {
 		return nil, err
@@ -247,6 +267,76 @@ func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget
 		return nil, err
 	}
 	return out, nil
+}
+
+// The aggregate limit covers all slice elements, including empty hole headers.
+const snapshotCandidateLimit = 1 << 14
+
+func captureSnapshotSlice[T any](contextErr func() error, src []T, remaining *int) ([]T, error) {
+	if len(src) > *remaining {
+		return nil, ErrProfileBudgetExceeded
+	}
+	*remaining -= len(src)
+	if src == nil {
+		return nil, nil
+	}
+	dst := make([]T, len(src))
+	for i := 0; i < len(src); i += 256 {
+		if err := contextErr(); err != nil {
+			return nil, err
+		}
+		end := min(i+256, len(src))
+		copy(dst[i:end], src[i:end])
+	}
+	return dst, nil
+}
+
+func captureSnapshotCandidate(contextErr func() error, candidate *Profile) (*Profile, error) {
+	out := *candidate
+	remaining := snapshotCandidateLimit
+	var err error
+	out.Entities, err = captureSnapshotSlice(contextErr, out.Entities, &remaining)
+	if err != nil {
+		return nil, err
+	}
+	out.unionRegionIndices, err = captureSnapshotSlice(contextErr, out.unionRegionIndices, &remaining)
+	if err != nil {
+		return nil, err
+	}
+	captureEdges := func(edges []BoundaryEdge) ([]BoundaryEdge, error) {
+		copied, err := captureSnapshotSlice(contextErr, edges, &remaining)
+		if err != nil {
+			return nil, err
+		}
+		for i := range copied {
+			if err := contextErr(); err != nil {
+				return nil, err
+			}
+			copied[i].Polyline, err = captureSnapshotSlice(contextErr, copied[i].Polyline, &remaining)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return copied, nil
+	}
+	out.Outer, err = captureEdges(out.Outer)
+	if err != nil {
+		return nil, err
+	}
+	out.Holes, err = captureSnapshotSlice(contextErr, out.Holes, &remaining)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out.Holes {
+		if err := contextErr(); err != nil {
+			return nil, err
+		}
+		out.Holes[i], err = captureEdges(out.Holes[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &out, nil
 }
 
 func chargeSnapshotProfile(m *profileSnapshotMeter, p *Profile) error {
@@ -326,10 +416,30 @@ func cloneSnapshotProfile(m *profileSnapshotMeter, p *Profile) (*Profile, error)
 func sameSnapshotProfile(contextErr func() error, a, b *Profile) (bool, error) {
 	if a == nil || b == nil || a.sketch != b.sketch || a.revision != b.revision ||
 		math.Float64bits(a.Area) != math.Float64bits(b.Area) || a.Valid != b.Valid || a.SelfIntersecting != b.SelfIntersecting ||
-		(a.Entities == nil) != (b.Entities == nil) || !slices.Equal(a.Entities, b.Entities) ||
+		(a.Entities == nil) != (b.Entities == nil) || len(a.Entities) != len(b.Entities) ||
 		(a.Holes == nil) != (b.Holes == nil) || len(a.Holes) != len(b.Holes) ||
-		(a.unionRegionIndices == nil) != (b.unionRegionIndices == nil) || !slices.Equal(a.unionRegionIndices, b.unionRegionIndices) {
+		(a.unionRegionIndices == nil) != (b.unionRegionIndices == nil) || len(a.unionRegionIndices) != len(b.unionRegionIndices) {
 		return false, nil
+	}
+	for i := range a.Entities {
+		if i%256 == 0 {
+			if err := contextErr(); err != nil {
+				return false, err
+			}
+		}
+		if a.Entities[i] != b.Entities[i] {
+			return false, nil
+		}
+	}
+	for i := range a.unionRegionIndices {
+		if i%256 == 0 {
+			if err := contextErr(); err != nil {
+				return false, err
+			}
+		}
+		if a.unionRegionIndices[i] != b.unionRegionIndices[i] {
+			return false, nil
+		}
 	}
 	edgesEqual := func(x, y []BoundaryEdge) (bool, error) {
 		if (x == nil) != (y == nil) || len(x) != len(y) {
@@ -365,6 +475,9 @@ func sameSnapshotProfile(contextErr func() error, a, b *Profile) (bool, error) {
 		return false, err
 	}
 	for i := range a.Holes {
+		if err := contextErr(); err != nil {
+			return false, err
+		}
 		equal, err = edgesEqual(a.Holes[i], b.Holes[i])
 		if err != nil || !equal {
 			return false, err

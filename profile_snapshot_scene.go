@@ -24,6 +24,24 @@ type profileSnapshotMeter struct {
 	callbackErr          error
 }
 
+// reserveCapture invokes the budget once so capture starts after that callback.
+func (m *profileSnapshotMeter) reserveCapture(work, records, bytes uint64) error {
+	if err := m.contextErr(); err != nil {
+		return err
+	}
+	if work > 1<<25-m.work || records > 1<<18-m.records || bytes > 1<<26-m.bytes {
+		return ErrProfileBudgetExceeded
+	}
+	if err := m.budget.Charge(work, records, bytes); err != nil {
+		m.callbackErr = err
+		return err
+	}
+	m.work += work
+	m.records += records
+	m.bytes += bytes
+	return m.contextErr()
+}
+
 func (m *profileSnapshotMeter) charge(work, records, bytes uint64) error {
 	if err := m.contextErr(); err != nil {
 		return err

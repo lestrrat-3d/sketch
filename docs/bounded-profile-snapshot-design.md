@@ -62,6 +62,17 @@ interval and loop code to take an explicit cell publication and an optional mete
 the legacy call keeps its current behavior. A failure returns no profile and does not
 change the snapshot or the sketch.
 
+`Union` captures the selection after its first successful budget reservation. The
+reservation callback may change the selection that is captured. Later callbacks cannot
+change the selection used. `Authenticate` similarly captures the complete candidate
+after its first successful reservation and compares that capture with the canonical
+profile. Success means the captured candidate matched, even if later callbacks change
+the caller's copy. Authentication reserves for at most 16,384 total candidate slice
+elements, including hole headers and polyline points, before capture; larger candidates
+are refused. Its initial reservation charges 262,144 work units, 16,384 records and
+8 MiB, even for smaller candidates. Capture and comparison poll cancellation, and
+invoke no budget callback while copying the candidate.
+
 `Authenticate` checks the candidate's snapshot identity, source Sketch, current scene
 seal, revision, source membership and reference state. Compare the candidate against
 the private canonical region or a newly bounded union of the sealed indices. Compare
