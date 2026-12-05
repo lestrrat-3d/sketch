@@ -60,8 +60,9 @@ func (a *arranger) lineCircleCrossing(i, j int, e xEvent) *LineCircleCrossing {
 	}
 	if !a.circleBoundsReady {
 		a.circleBoundsReady, a.circleBoundsValid = true, true
-		a.circleBounds = make([][4]float64, len(a.sources))
+		a.circleBounds = make([][4]float64, a.budget.snapshotOnly().preflight(len(a.sources)))
 		for k := range a.sources {
+			a.budget.snapshotOnly().step(1)
 			box, ok := fullSourceBox(&a.sources[k])
 			if !ok {
 				a.circleBoundsValid = false
@@ -72,6 +73,10 @@ func (a *arranger) lineCircleCrossing(i, j int, e xEvent) *LineCircleCrossing {
 	}
 	if !a.circleBoundsValid {
 		return nil
+	}
+	if a.budget.snapshotOnly() != nil {
+		a.budget.reserveBytes(512)
+		a.budget.reserveRecords(2)
 	}
 	c := &LineCircleCrossing{
 		sources: [2]int{line, circle}, point: [2]float64{e.x, e.y},
@@ -148,9 +153,10 @@ func (a *arranger) certifyLineCircleCrossings() {
 	// Indexed by vertex id.
 	nv := len(a.verts.xs)
 	for _, e := range a.edges {
+		a.budget.snapshotOnly().step(1)
 		nv = max(nv, e.u+1, e.v+1)
 	}
-	contacts := make([]contact, nv)
+	contacts := make([]contact, a.budget.snapshotOnly().preflight(nv))
 	visit := func(v, src int, cross *LineCircleCrossing) {
 		a.budget.step(1)
 		c := &contacts[v]

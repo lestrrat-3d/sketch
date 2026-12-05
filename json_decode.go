@@ -69,9 +69,11 @@ func (s *Sketch) UnmarshalJSON(data []byte) error {
 	// FRESH. Continuing the counter upward makes the rebuilt sketch's revision
 	// differ and Profile.IsStale() report true, which is the honest answer.
 	nextEntID := s.nextEntID
+	s.advanceSnapshotGeneration()
+	generation := s.snapshotGeneration
 	// The reset also discards transient source attachments. A loaded reference
 	// Source marker cannot inherit a certificate for the previous geometry.
-	*s = Sketch{world: w, params: w.params, sys: units.Metric(), pl: plane, nextEntID: nextEntID}
+	*s = Sketch{world: w, params: w.params, sys: units.Metric(), pl: plane, nextEntID: nextEntID, snapshotGeneration: generation}
 	s.initOrigin() // the reset cleared it; every construction path owes one
 	w.sketches = append(w.sketches, s)
 	if err := s.buildFromBody(doc.jsonSketchBody); err != nil {

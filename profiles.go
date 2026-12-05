@@ -8,8 +8,9 @@ import (
 	"github.com/lestrrat-3d/sketch/geom"
 )
 
-// ProfileBudget receives work, record, and estimated byte charges before
-// bounded sketch construction or profile arrangement work begins.
+// ProfileBudget receives conservative work, record, and estimated byte charges
+// before the named bounded construction or arrangement work. The charges do not
+// count every runtime allocation or establish a process-memory limit.
 // Implementations may share the budget with other operations and MUST be safe
 // for concurrent calls.
 type ProfileBudget interface {
@@ -445,6 +446,11 @@ func (s *Sketch) buildProfilesWith(ctx context.Context, charge func(uint64) erro
 
 func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	charge func(work, records, bytes uint64) error) (sketchArrangement, error) {
+	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false)
+}
+
+func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
+	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool) (sketchArrangement, error) {
 	var used uint64
 	take := func(n uint64) error {
 		if charge == nil {
@@ -590,7 +596,18 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 			opts = append(opts, geom.WithFaceGraph())
 		}
 		var err error
-		arr, err = geom.RegionsBounded(ctx, curves, closed, charge, opts...)
+		if snapshot {
+			first := true
+			arr, err = geom.RegionsBoundedSnapshot(ctx, curves, closed, func(work, records, bytes uint64) error {
+				if first {
+					first = false
+					return captureCharge(work, records, bytes)
+				}
+				return charge(work, records, bytes)
+			})
+		} else {
+			arr, err = geom.RegionsBounded(ctx, curves, closed, charge, opts...)
+		}
 		if err != nil {
 			return sketchArrangement{}, err
 		}
@@ -610,6 +627,12 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	if err := take(uint64(len(arr.Regions))); err != nil {
 		return sketchArrangement{}, err
 	}
+	if snapshot {
+		records := uint64(len(arr.Regions) + 1)
+		if err := charge(records, records, records*256); err != nil {
+			return sketchArrangement{}, err
+		}
+	}
 	profiles := make([]*Profile, 0, len(arr.Regions))
 	publication := &junctionPublication{count: len(arr.Regions)}
 	for _, r := range arr.Regions {
@@ -617,7 +640,11 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 			return sketchArrangement{}, err
 		}
 		if charge != nil {
-			if err := charge(0, 1, 256); err != nil {
+			records := uint64(1)
+			if snapshot {
+				records++
+			}
+			if err := charge(0, records, records*256); err != nil {
 				return sketchArrangement{}, err
 			}
 		}
@@ -629,16 +656,39 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 			junctionPublication:  publication,
 			junctionProfileIndex: len(profiles),
 		}
+		var seen map[Entity]struct{}
+		if snapshot {
+			// Reserve both outer slices, the entity set, hole headers and the
+			// outer junction walk before allocating their backing storage.
+			records := uint64(3*len(r.Outer) + len(r.Holes) + 1)
+			if err := charge(records, records, records*256); err != nil {
+				return sketchArrangement{}, err
+			}
+			if len(r.Outer) != 0 {
+				p.Outer = make([]BoundaryEdge, 0, len(r.Outer))
+				p.Entities = make([]Entity, 0, len(r.Outer))
+			}
+			if len(r.Holes) != 0 {
+				p.Holes = make([][]BoundaryEdge, 0, len(r.Holes))
+			}
+			seen = make(map[Entity]struct{}, len(r.Outer))
+		}
 		if charge == nil && len(r.Outer) > 0 {
 			p.Outer = make([]BoundaryEdge, 0, len(r.Outer))
 		}
-		seen := map[Entity]struct{}{}
+		if seen == nil {
+			seen = map[Entity]struct{}{}
+		}
 		for _, ge := range r.Outer {
 			if err := take(1 + uint64(len(ge.Polyline))); err != nil {
 				return sketchArrangement{}, err
 			}
 			if charge != nil {
-				if err := charge(0, 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16); err != nil {
+				records, bytes := 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16
+				if snapshot {
+					bytes = 256 + uint64(len(ge.Polyline))*16
+				}
+				if err := charge(0, records, bytes); err != nil {
 					return sketchArrangement{}, err
 				}
 			}
@@ -662,12 +712,25 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 				return sketchArrangement{}, err
 			}
 			var he []BoundaryEdge
+			if snapshot {
+				records := uint64(len(hole) + 1)
+				if err := charge(records, records, records*256); err != nil {
+					return sketchArrangement{}, err
+				}
+				if len(hole) != 0 {
+					he = make([]BoundaryEdge, 0, len(hole))
+				}
+			}
 			for _, ge := range hole {
 				if err := take(1 + uint64(len(ge.Polyline))); err != nil {
 					return sketchArrangement{}, err
 				}
 				if charge != nil {
-					if err := charge(0, 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16); err != nil {
+					records, bytes := 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16
+					if snapshot {
+						bytes = 256 + uint64(len(ge.Polyline))*16
+					}
+					if err := charge(0, records, bytes); err != nil {
 						return sketchArrangement{}, err
 					}
 				}

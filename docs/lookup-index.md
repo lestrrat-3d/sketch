@@ -56,6 +56,8 @@ It omits tests, examples, internal commands and tooling.
 | `profile_junction_line_circle.go` | ErrJunctionWorkLimit, ErrInvalidJunctionContext, RationalBracket, RationalBracket.Bounds, JunctionSourceKind, JunctionLine, JunctionCircle, JunctionArc, JunctionSource |
 | `profile_junction_line_circle.go` | LineCircleJunction, LineCircleJunction.Sources, LineCircleJunction.Point, LineCircleJunction.Parameters, Sketch.CertifyLineCircleJunction |
 | `profile_junction_line_line.go` | Sketch.CertifyLineLineJunction |
+| `profile_snapshot.go` | ProfileSnapshot, Sketch.ProfileSnapshotContext, ProfileSnapshot.Profiles, ProfileSnapshot.Union, ProfileSnapshot.Authenticate |
+| `profile_snapshot_scene.go` | ErrSnapshotScene, ErrSnapshotStale, ErrSnapshotProfile |
 | `profile_union.go` | Sketch.UnionProfiles |
 | `profiles.go` | ProfileBudget, ErrProfileBudgetExceeded, Profile, Profile.UnionRegionIndices, Profile.Sketch, Profile.Revision, Profile.IsStale, BoundaryEdge, Sketch.Profiles, Sketch.ProfilesContext |
 | `profiles.go` | Sketch.ProfilesLinesBounded |
@@ -66,6 +68,7 @@ It omits tests, examples, internal commands and tooling.
 | `revision.go` | Sketch.Revision |
 | `scene_builder.go` | ErrInvalidSceneContext, ErrSceneBuilderClosed, SketchSceneBuilder, World.CreateSketchContext, SketchSceneBuilder.CreatePoint, SketchSceneBuilder.CreateLine, SketchSceneBuilder.CreateCircle |
 | `scene_builder.go` | SketchSceneBuilder.CreateArc |
+| `scene_builder_reference.go` | SketchSceneBuilder.CreateReferencePoint, SketchSceneBuilder.CreateReferenceLine, SketchSceneBuilder.CreateReferenceArc, SketchSceneBuilder.CreateReferenceCircle |
 | `sketch.go` | Sketch, Sketch.Origin, Sketch.Plane, Sketch.World, Sketch.Points, Sketch.Entities, Sketch.Constraints, Sketch.WorldPolyline, Point, Point.IsStale, Point.X, Point.Y, Point.ID, Point.Name, Point.SetName |
 | `sketch.go` | Point.IsConstruction, Point.SetConstruction, Point.Geometry, Point.World, Point.WorldErr, Point.DistanceTo, Point.DistanceToLine, Sketch.CreatePoint, Point.MoveTo, Sketch.Fix, Sketch.Unfix |
 | `sketch.go` | Point.IsFixed, Sketch.FixEntity, Sketch.UnfixEntity, Sketch.EntityFixed, Entity, Circular, Elliptical, Line, Line.IsConstruction, Line.SetConstruction, Line.IsStale, Line.Geometry, Line.Length |
@@ -90,7 +93,7 @@ It omits tests, examples, internal commands and tooling.
 | `verify.go` | VerificationReport.Check, VerificationReport.Trustworthy, VerificationReport.Analysed, VerificationReport.ProfilesAnalysed, VerifyOption, WithoutConditioning, WithoutProfiles, WithProbe, Sketch.Verify |
 | `world.go` | World, NewWorld, World.Params, World.XY, World.XZ, World.YZ, World.Planes, World.Sketches, World.CreatePlaneFromFrame, World.CreatePlaneFromPoints, World.CreateOffsetPlane, World.CreateSketch |
 | `world.go` | World.BindOffsetPlane, World.UnbindOffsetPlane, World.ApplyParameters, WorldVerificationReport, WorldVerificationReport.Trustworthy, World.Verify, World.RemovePlane |
-| `geom/arrange.go` | Regions, RegionsBounded, RegionsLinesBounded, Option, WithVertexMerge, WithSegmentsPerTurn |
+| `geom/arrange.go` | Regions, RegionsBounded, RegionsBoundedSnapshot, RegionsLinesBounded, Option, WithVertexMerge, WithSegmentsPerTurn |
 | `geom/arrange_budget.go` | ErrUnsupportedLineScene, ErrArrangementLimit |
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing, LineArcCrossing, LineArcCrossing.SourceIndices, LineArcCrossing.Point, LineArcCrossing.Branch, LineArcCrossing.SourceCount, LineArcCrossing.SourceBound |
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing.SourceIndices, LineCircleCrossing.Point, LineCircleCrossing.Branch, LineCircleCrossing.SourceCount, LineCircleCrossing.SourceBound |
