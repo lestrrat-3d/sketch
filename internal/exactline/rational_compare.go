@@ -145,6 +145,11 @@ func (s *Snapshot) CompareCoordinates(a, b Coordinate) (int, error) {
 	if s.closed {
 		return 0, ErrClosed
 	}
+	return s.compareCoordinatesLocked(a, b)
+}
+
+func (s *Snapshot) compareCoordinatesLocked(a, b Coordinate) (int, error) {
+	o := s.owner
 	x, err := s.coordinateAt(a)
 	if err != nil {
 		return 0, err
