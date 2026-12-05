@@ -183,6 +183,9 @@ func (s *Sketch) snapshotScene(m *profileSnapshotMeter) (*snapshotScene, error) 
 			if v.reference && !s.fixed[v.ri] {
 				return nil, ErrSnapshotScene
 			}
+		case *ClosedSpline, *Conic, *Ellipse, *EllipticalArc, *FitSpline, *NURBS, *Spline:
+			// The bounded snapshot class admits only lines, arcs and circles.
+			return nil, ErrSnapshotScene
 		default:
 			return nil, ErrSnapshotScene
 		}
