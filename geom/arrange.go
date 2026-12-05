@@ -746,10 +746,13 @@ func newArrangerWithBudget(curves []Curve, closed []ClosedCurve, cfg arrangeConf
 	}
 
 	// Connected components + per-point degree over the core only.
-	if a.budget.snapshotOnly() != nil {
-		a.budget.preflight(5 * len(curves))
+	var uf unionFind
+	if budget := a.budget.snapshotOnly(); budget != nil {
+		budget.preflight(5 * len(curves))
+		uf = newBoundedUnionFind(len(curves), budget)
+	} else {
+		uf = newUnionFind(len(curves))
 	}
-	uf := newUnionFind(len(curves), a.budget.snapshotOnly())
 	coreDeg := map[*Point]int{}
 	endpoint := map[*Point]int{}
 	for i := range curves {
@@ -2329,10 +2332,13 @@ func (a *arranger) refuseExactOnFusedMap() {
 		return
 	}
 	a.auditPairLedger()
-	if a.budget.snapshotOnly() != nil {
-		a.budget.preflight(len(a.sources))
+	var uf unionFind
+	if budget := a.budget.snapshotOnly(); budget != nil {
+		budget.preflight(len(a.sources))
+		uf = newBoundedUnionFind(len(a.sources), budget)
+	} else {
+		uf = newUnionFind(len(a.sources))
 	}
-	uf := newUnionFind(len(a.sources), a.budget.snapshotOnly())
 	for k, evs := range a.events {
 		a.budget.step(1)
 		if len(evs) == 0 {
@@ -6571,7 +6577,15 @@ type unionFind struct {
 	budget *arrangeBudget
 }
 
-func newUnionFind(n int, budget *arrangeBudget) unionFind {
+func newUnionFind(n int) unionFind {
+	p := make([]int, n)
+	for i := range p {
+		p[i] = i
+	}
+	return unionFind{parent: p}
+}
+
+func newBoundedUnionFind(n int, budget *arrangeBudget) unionFind {
 	p := make([]int, budget.preflight(n))
 	for i := range p {
 		budget.step(1)
