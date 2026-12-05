@@ -15,18 +15,36 @@ type unsupportedLineSceneError struct{}
 func (unsupportedLineSceneError) Error() string { return "unsupported bounded line scene" }
 
 type arrangeBudget struct {
-	contextErr func() error
-	charge     func(uint64) error
-	resources  func(uint64, uint64) error
-	limitErr   error
-	spent      uint64
-	records    uint64
-	bytes      uint64
+	contextErr                        func() error
+	charge                            func(uint64) error
+	resources                         func(uint64, uint64) error
+	limitErr                          error
+	spent                             uint64
+	records                           uint64
+	bytes                             uint64
+	workLimit, recordLimit, byteLimit uint64
+	snapshotClass                     bool
 }
 
 const maxArrangementWork = 1 << 22
 const maxArrangementRecords = 1 << 16
 const maxArrangementBytes = 1 << 26
+
+// snapshotOnly selects the stricter accounting without changing the legacy
+// bounded entry point's resource charges.
+func (b *arrangeBudget) snapshotOnly() *arrangeBudget {
+	if b != nil && b.snapshotClass {
+		return b
+	}
+	return nil
+}
+
+func (b *arrangeBudget) limits() (uint64, uint64, uint64) {
+	if b.workLimit == 0 {
+		return maxArrangementWork, maxArrangementRecords, maxArrangementBytes
+	}
+	return b.workLimit, b.recordLimit, b.byteLimit
+}
 
 type arrangeAbort struct{ err error }
 
@@ -47,7 +65,8 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 	if n > 256 {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
-	if n > maxArrangementWork-b.spent {
+	workLimit, _, _ := b.limits()
+	if n > workLimit-b.spent {
 		if b.limitErr != nil {
 			panic(arrangeAbort{b.limitErr})
 		}
@@ -61,7 +80,8 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 
 func (b *arrangeBudget) preflight(n int) int {
 	if b != nil {
-		if n < 0 || n > maxArrangementRecords {
+		_, records, _ := b.limits()
+		if n < 0 || uint64(n) > records {
 			panic(arrangeAbort{b.limitError()})
 		}
 		b.reserveBytes(uint64(n) * 256)
@@ -81,7 +101,8 @@ func (b *arrangeBudget) reserveRecords(n uint64) {
 	if b == nil || n == 0 {
 		return
 	}
-	if n > maxArrangementRecords-b.records {
+	_, records, _ := b.limits()
+	if n > records-b.records {
 		panic(arrangeAbort{b.limitError()})
 	}
 	if b.resources != nil {
@@ -96,7 +117,8 @@ func (b *arrangeBudget) reserveBytes(n uint64) {
 	if b == nil || n == 0 {
 		return
 	}
-	if n > maxArrangementBytes-b.bytes {
+	_, _, bytes := b.limits()
+	if n > bytes-b.bytes {
 		panic(arrangeAbort{b.limitError()})
 	}
 	if b.resources != nil {
@@ -125,8 +147,12 @@ func (b *arrangeBudget) reserveSort(n int) {
 	if b == nil || n < 2 {
 		return
 	}
-	if n > maxArrangementRecords {
+	_, records, _ := b.limits()
+	if uint64(n) > records {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
+	}
+	if b.snapshotClass {
+		b.reserveBytes(uint64(n) * 64)
 	}
 	b.reserve(uint64(n) * uint64(n))
 }
@@ -142,7 +168,8 @@ func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 	if b == nil {
 		return append(dst, values...)
 	}
-	if len(dst) > maxArrangementRecords || len(values) > maxArrangementRecords-len(dst) {
+	_, records, _ := b.limits()
+	if uint64(len(dst)) > records || uint64(len(values)) > records-uint64(len(dst)) {
 		panic(arrangeAbort{b.limitError()})
 	}
 	for len(values) > 0 {

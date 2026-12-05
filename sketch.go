@@ -55,8 +55,9 @@ type Sketch struct {
 	conNames    map[Constraint]string // optional constraint labels (see names.go); not on the constraint itself
 	attachments map[any]attachment    // transient, revision-bound consumer data; never serialized
 
-	entUIDs   map[Entity]uint64 // entity -> its instance identity (see addEntity); in-memory only, never serialized
-	nextEntID uint64            // monotonically increasing uid source; never rewound, never reused
+	entUIDs            map[Entity]uint64 // entity -> its instance identity (see addEntity); in-memory only, never serialized
+	nextEntID          uint64            // monotonically increasing uid source; never rewound, never reused
+	snapshotGeneration uint64            // saturating generation for reference refresh and in-place loading
 }
 
 // addEntity commits a freshly built entity: it stamps the entity with a stable

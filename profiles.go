@@ -76,6 +76,8 @@ type Profile struct {
 	unionRegionIndices   []int
 	junctionPublication  *junctionPublication
 	junctionProfileIndex int
+	profileSnapshot      *ProfileSnapshot
+	snapshotIndex        int
 }
 
 // UnionRegionIndices returns the positions in Sketch.Profiles used to build
@@ -445,6 +447,11 @@ func (s *Sketch) buildProfilesWith(ctx context.Context, charge func(uint64) erro
 
 func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	charge func(work, records, bytes uint64) error) (sketchArrangement, error) {
+	return s.buildProfilesAccountedSnapshot(ctx, charge, false)
+}
+
+func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
+	charge func(work, records, bytes uint64) error, snapshot bool) (sketchArrangement, error) {
 	var used uint64
 	take := func(n uint64) error {
 		if charge == nil {
@@ -590,7 +597,11 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 			opts = append(opts, geom.WithFaceGraph())
 		}
 		var err error
-		arr, err = geom.RegionsBounded(ctx, curves, closed, charge, opts...)
+		if snapshot {
+			arr, err = geom.RegionsBoundedSnapshot(ctx, curves, closed, charge)
+		} else {
+			arr, err = geom.RegionsBounded(ctx, curves, closed, charge, opts...)
+		}
 		if err != nil {
 			return sketchArrangement{}, err
 		}
@@ -638,7 +649,12 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 				return sketchArrangement{}, err
 			}
 			if charge != nil {
-				if err := charge(0, 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16); err != nil {
+				records, bytes := 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16
+				if snapshot {
+					records++
+					bytes = 1024 + uint64(len(ge.Polyline))*64
+				}
+				if err := charge(0, records, bytes); err != nil {
 					return sketchArrangement{}, err
 				}
 			}
@@ -667,7 +683,12 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 					return sketchArrangement{}, err
 				}
 				if charge != nil {
-					if err := charge(0, 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16); err != nil {
+					records, bytes := 1+uint64(len(ge.Polyline)), 128+uint64(len(ge.Polyline))*16
+					if snapshot {
+						records++
+						bytes = 1024 + uint64(len(ge.Polyline))*64
+					}
+					if err := charge(0, records, bytes); err != nil {
 						return sketchArrangement{}, err
 					}
 				}

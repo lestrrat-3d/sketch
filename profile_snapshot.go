@@ -1,0 +1,349 @@
+package sketch
+
+import (
+	"context"
+	"math"
+	"slices"
+)
+
+// ProfileSnapshot owns a bounded publication and its source scene seal.
+// The source Sketch must not be mutated concurrently with its methods.
+type ProfileSnapshot struct {
+	scene    *snapshotScene
+	profiles []*Profile
+}
+
+// ProfileSnapshotContext publishes regions for a bounded line, arc and circle
+// scene. The receiver, context and budget must not be nil. Declared loops and
+// derived planes are outside this class.
+func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudget) (*ProfileSnapshot, error) {
+	if s == nil || ctx == nil || budget == nil {
+		return nil, ErrSnapshotScene
+	}
+	m := &profileSnapshotMeter{contextErr: ctx.Err, budget: budget}
+	before, err := s.snapshotScene(m)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.charge(0, uint64(len(s.ents)+len(s.points)+1), uint64(len(s.ents)+len(s.points)+1)*256); err != nil {
+		return nil, err
+	}
+	result, err := s.buildProfilesAccountedSnapshot(ctx, m.charge, true)
+	if err != nil {
+		return nil, err
+	}
+	after, err := s.snapshotScene(m)
+	if err != nil {
+		return nil, err
+	}
+	if !before.matches(after) {
+		return nil, ErrSnapshotStale
+	}
+	p := &ProfileSnapshot{scene: before, profiles: result.profiles}
+	return p, nil
+}
+
+func (p *ProfileSnapshot) validate(m *profileSnapshotMeter) error {
+	if p == nil || p.scene == nil || p.scene.owner == nil {
+		return ErrSnapshotScene
+	}
+	current, err := p.scene.owner.snapshotScene(m)
+	if err != nil {
+		if m.callbackErr != nil {
+			return m.callbackErr
+		}
+		if err == ErrSnapshotScene {
+			return ErrSnapshotStale
+		}
+		return err
+	}
+	if !p.scene.matches(current) {
+		return ErrSnapshotStale
+	}
+	return nil
+}
+
+// Profiles returns independent copies in this publication's order.
+func (p *ProfileSnapshot) Profiles(ctx context.Context, budget ProfileBudget) ([]*Profile, error) {
+	if ctx == nil || budget == nil {
+		return nil, ErrSnapshotScene
+	}
+	m := &profileSnapshotMeter{contextErr: ctx.Err, budget: budget}
+	if err := p.validate(m); err != nil {
+		return nil, err
+	}
+	if err := m.charge(uint64(len(p.profiles)), uint64(len(p.profiles)), uint64(len(p.profiles))*16); err != nil {
+		return nil, err
+	}
+	out := make([]*Profile, len(p.profiles))
+	for i, profile := range p.profiles {
+		clone, err := cloneSnapshotProfile(m, profile)
+		if err != nil {
+			return nil, err
+		}
+		clone.profileSnapshot, clone.snapshotIndex = p, i
+		out[i] = clone
+	}
+	if err := p.validate(m); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Union joins distinct indices in this exact snapshot, returning one connected profile.
+func (p *ProfileSnapshot) Union(ctx context.Context, budget ProfileBudget, indices ...int) (*Profile, error) {
+	if ctx == nil || budget == nil {
+		return nil, ErrSnapshotScene
+	}
+	m := &profileSnapshotMeter{contextErr: ctx.Err, budget: budget}
+	if err := p.validate(m); err != nil {
+		return nil, err
+	}
+	out, err := p.union(m, indices)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.validate(m); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (p *ProfileSnapshot) union(m *profileSnapshotMeter, indices []int) (*Profile, error) {
+	if len(indices) < 2 || len(indices) > len(p.profiles) || len(indices) > 1024 {
+		return nil, ErrSnapshotProfile
+	}
+	if err := m.charge(uint64(len(indices)*len(indices)), uint64(len(indices))*2, uint64(len(indices))*128); err != nil {
+		return nil, err
+	}
+	selected := slices.Clone(indices)
+	seen := make(map[int]struct{}, len(selected))
+	var edges uint64
+	for _, index := range selected {
+		if err := m.contextErr(); err != nil {
+			return nil, err
+		}
+		if index < 0 || index >= len(p.profiles) {
+			return nil, ErrSnapshotProfile
+		}
+		if _, duplicate := seen[index]; duplicate {
+			return nil, ErrSnapshotProfile
+		}
+		seen[index] = struct{}{}
+		q := p.profiles[index]
+		edges += uint64(len(q.Outer))
+		for _, hole := range q.Holes {
+			edges += uint64(len(hole))
+		}
+		if edges > 1024 {
+			return nil, ErrProfileBudgetExceeded
+		}
+	}
+	// Each source contributes at most two breakpoints. Reserve quadratic
+	// interval scans and sorting, and all possible sampled circle fragments.
+	if err := m.charge(16*edges*edges+2048*edges, 8*edges+1, 65536*edges+1024); err != nil {
+		return nil, err
+	}
+	out, err := unionCellsWithContext(m.contextErr, p.scene.owner, p.profiles, selected)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.contextErr(); err != nil {
+		return nil, err
+	}
+	out, err = cloneSnapshotProfile(m, out)
+	if err != nil {
+		return nil, err
+	}
+	out.profileSnapshot, out.snapshotIndex = p, -1
+	return out, nil
+}
+
+type snapshotUnionAbort struct{ err error }
+
+func unionCellsWithContext(contextErr func() error, s *Sketch, cells []*Profile, indices []int) (out *Profile, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			if abort, ok := value.(snapshotUnionAbort); ok {
+				out, err = nil, abort.err
+				return
+			}
+			panic(value)
+		}
+	}()
+	return s.unionProfileCellsChecked(cells, func() {
+		if err := contextErr(); err != nil {
+			panic(snapshotUnionAbort{err})
+		}
+	}, indices...)
+}
+
+// Authenticate validates the full candidate and returns an independent trusted copy.
+func (p *ProfileSnapshot) Authenticate(ctx context.Context, budget ProfileBudget, candidate *Profile) (*Profile, error) {
+	if ctx == nil || budget == nil {
+		return nil, ErrSnapshotScene
+	}
+	m := &profileSnapshotMeter{contextErr: ctx.Err, budget: budget}
+	if err := p.validate(m); err != nil {
+		return nil, err
+	}
+	if candidate == nil || candidate.profileSnapshot != p || candidate.sketch != p.scene.owner {
+		return nil, ErrSnapshotProfile
+	}
+	var canonical *Profile
+	if candidate.snapshotIndex == -1 {
+		var err error
+		canonical, err = p.union(m, candidate.unionRegionIndices)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if candidate.snapshotIndex < 0 || candidate.snapshotIndex >= len(p.profiles) || candidate.unionRegionIndices != nil {
+			return nil, ErrSnapshotProfile
+		}
+		canonical = p.profiles[candidate.snapshotIndex]
+	}
+	if err := chargeSnapshotProfile(m, candidate); err != nil {
+		return nil, err
+	}
+	equal, err := sameSnapshotProfile(m.contextErr, canonical, candidate)
+	if err != nil {
+		return nil, err
+	}
+	if !equal {
+		return nil, ErrSnapshotProfile
+	}
+	out, err := cloneSnapshotProfile(m, canonical)
+	if err != nil {
+		return nil, err
+	}
+	out.profileSnapshot, out.snapshotIndex = p, candidate.snapshotIndex
+	if err := p.validate(m); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func chargeSnapshotProfile(m *profileSnapshotMeter, p *Profile) error {
+	if p == nil || len(p.Holes) > 1<<18 || len(p.Outer) > 1<<18 || len(p.Entities) > 1<<18 {
+		return ErrSnapshotProfile
+	}
+	if err := m.charge(uint64(len(p.Holes)+1), uint64(len(p.Holes)+1), uint64(len(p.Holes)+1)*64); err != nil {
+		return err
+	}
+	count := uint64(len(p.Entities) + len(p.Outer) + 1)
+	if count > 1<<18 {
+		return ErrProfileBudgetExceeded
+	}
+	for _, h := range p.Holes {
+		if uint64(len(h)) > 1<<18-count {
+			return ErrProfileBudgetExceeded
+		}
+		count += uint64(len(h))
+	}
+	if count > 1<<18 {
+		return ErrProfileBudgetExceeded
+	}
+	if err := m.charge(count, count, count*512); err != nil {
+		return err
+	}
+	check := func(edges []BoundaryEdge) error {
+		for _, e := range edges {
+			if uint64(len(e.Polyline)) > 1<<18 {
+				return ErrProfileBudgetExceeded
+			}
+			if err := m.charge(uint64(len(e.Polyline)), uint64(len(e.Polyline)), uint64(len(e.Polyline))*32); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := check(p.Outer); err != nil {
+		return err
+	}
+	for _, h := range p.Holes {
+		if err := check(h); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func cloneSnapshotProfile(m *profileSnapshotMeter, p *Profile) (*Profile, error) {
+	if err := chargeSnapshotProfile(m, p); err != nil {
+		return nil, err
+	}
+	out := *p
+	out.Entities = slices.Clone(p.Entities)
+	out.unionRegionIndices = slices.Clone(p.unionRegionIndices)
+	cloneEdges := func(edges []BoundaryEdge, loop int) []BoundaryEdge {
+		copyEdges := slices.Clone(edges)
+		for i := range copyEdges {
+			copyEdges[i].Polyline = slices.Clone(edges[i].Polyline)
+		}
+		stampJunctionWalk(copyEdges, true)
+		if len(copyEdges) > 0 {
+			copyEdges[0].junctionWalk.owner = &out
+			copyEdges[0].junctionWalk.loop = loop
+		}
+		return copyEdges
+	}
+	out.Outer = cloneEdges(p.Outer, -1)
+	if p.Holes != nil {
+		out.Holes = make([][]BoundaryEdge, len(p.Holes))
+		for i, h := range p.Holes {
+			out.Holes[i] = cloneEdges(h, i)
+		}
+	}
+	return &out, nil
+}
+
+func sameSnapshotProfile(contextErr func() error, a, b *Profile) (bool, error) {
+	if a == nil || b == nil || a.sketch != b.sketch || a.revision != b.revision ||
+		math.Float64bits(a.Area) != math.Float64bits(b.Area) || a.Valid != b.Valid || a.SelfIntersecting != b.SelfIntersecting ||
+		(a.Entities == nil) != (b.Entities == nil) || !slices.Equal(a.Entities, b.Entities) ||
+		(a.Holes == nil) != (b.Holes == nil) || len(a.Holes) != len(b.Holes) ||
+		(a.unionRegionIndices == nil) != (b.unionRegionIndices == nil) || !slices.Equal(a.unionRegionIndices, b.unionRegionIndices) {
+		return false, nil
+	}
+	edgesEqual := func(x, y []BoundaryEdge) (bool, error) {
+		if (x == nil) != (y == nil) || len(x) != len(y) {
+			return false, nil
+		}
+		for i := range x {
+			if err := contextErr(); err != nil {
+				return false, err
+			}
+			a, b := x[i], y[i]
+			if isNilEntity(b.Entity) || a.Entity != b.Entity || a.Partial != b.Partial || a.Reversed != b.Reversed || a.TExact != b.TExact ||
+				math.Float64bits(a.TStart) != math.Float64bits(b.TStart) || math.Float64bits(a.TEnd) != math.Float64bits(b.TEnd) ||
+				(a.Polyline == nil) != (b.Polyline == nil) || len(a.Polyline) != len(b.Polyline) {
+				return false, nil
+			}
+			for j := range a.Polyline {
+				if j%256 == 0 {
+					if err := contextErr(); err != nil {
+						return false, err
+					}
+				}
+				for k := range a.Polyline[j] {
+					if math.Float64bits(a.Polyline[j][k]) != math.Float64bits(b.Polyline[j][k]) {
+						return false, nil
+					}
+				}
+			}
+		}
+		return true, nil
+	}
+	equal, err := edgesEqual(a.Outer, b.Outer)
+	if err != nil || !equal {
+		return false, err
+	}
+	for i := range a.Holes {
+		equal, err = edgesEqual(a.Holes[i], b.Holes[i])
+		if err != nil || !equal {
+			return false, err
+		}
+	}
+	return true, nil
+}

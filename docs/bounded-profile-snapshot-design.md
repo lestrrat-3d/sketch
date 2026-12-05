@@ -8,6 +8,12 @@ caller-owned resource meter. It gets no partial result on refusal or cancellatio
 This API does not certify a `Partial` edge whose `TExact` is false, change a tolerance,
 or claim that a successful budget establishes geometric correctness.
 
+The first implementation refuses a sketch with any declared loop or span. Loop
+declarations are independent of the entity count and are not in `Revision`, so
+accepting them would also require accounting for containment publication and sealing
+each declaration. It also limits planes to fixed standard datums and explicit frames;
+derived planes can evaluate parameter expressions outside this budget.
+
 ## Existing machinery and gap
 
 `Sketch.ProfilesContext(ctx, ProfileBudget)` calls `buildProfilesAccounted` and
