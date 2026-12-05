@@ -8,8 +8,9 @@ import (
 	"github.com/lestrrat-3d/sketch/geom"
 )
 
-// ProfileBudget receives work, record, and estimated byte charges before
-// bounded sketch construction or profile arrangement work begins.
+// ProfileBudget receives conservative work, record, and estimated byte charges
+// before the named bounded construction or arrangement work. The charges do not
+// count every runtime allocation or establish a process-memory limit.
 // Implementations may share the budget with other operations and MUST be safe
 // for concurrent calls.
 type ProfileBudget interface {

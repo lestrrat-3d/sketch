@@ -20,6 +20,8 @@ type ProfileSnapshot struct {
 // scene. The receiver, context and budget must not be nil. Declared loops and
 // derived planes are outside this class. The first budget reservation precedes
 // scene capture; later callbacks cannot change the captured arrangement input.
+// Input limits bound the admitted scene. Budget charges are estimates, not a
+// count of every runtime allocation or a process-memory limit.
 func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudget) (*ProfileSnapshot, error) {
 	if s == nil || ctx == nil || budget == nil {
 		return nil, ErrSnapshotScene
@@ -392,12 +394,12 @@ func cloneSnapshotProfile(m *profileSnapshotMeter, p *Profile) (*Profile, error)
 		return nil, err
 	}
 	out := *p
-	out.Entities = slices.Clone(p.Entities)
-	out.unionRegionIndices = slices.Clone(p.unionRegionIndices)
+	out.Entities = cloneSnapshotSlice(p.Entities)
+	out.unionRegionIndices = cloneSnapshotSlice(p.unionRegionIndices)
 	cloneEdges := func(edges []BoundaryEdge, loop int) []BoundaryEdge {
-		copyEdges := slices.Clone(edges)
+		copyEdges := cloneSnapshotSlice(edges)
 		for i := range copyEdges {
-			copyEdges[i].Polyline = slices.Clone(edges[i].Polyline)
+			copyEdges[i].Polyline = cloneSnapshotSlice(edges[i].Polyline)
 		}
 		stampJunctionWalk(copyEdges, true)
 		if len(copyEdges) > 0 {
@@ -414,6 +416,16 @@ func cloneSnapshotProfile(m *profileSnapshotMeter, p *Profile) (*Profile, error)
 		}
 	}
 	return &out, nil
+}
+
+// cloneSnapshotSlice preserves nil slices and allocates exactly the charged slots.
+func cloneSnapshotSlice[T any](src []T) []T {
+	if src == nil {
+		return nil
+	}
+	dst := make([]T, len(src))
+	copy(dst, src)
+	return dst
 }
 
 func sameSnapshotProfile(contextErr func() error, a, b *Profile) (bool, error) {

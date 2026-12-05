@@ -168,6 +168,15 @@ func firstBudget(budgets []*arrangeBudget) *arrangeBudget {
 	return budgets[0]
 }
 
+func cloneArrangementSlice[T any](src []T) []T {
+	if src == nil {
+		return nil
+	}
+	dst := make([]T, len(src))
+	copy(dst, src)
+	return dst
+}
+
 func chargedAppend[T any](b *arrangeBudget, dst []T, values ...T) []T {
 	if b == nil {
 		return append(dst, values...)

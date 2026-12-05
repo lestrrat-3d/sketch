@@ -79,6 +79,31 @@ func (scene *snapshotScene) publishFrozenProfile(m *profileSnapshotMeter, profil
 	if err != nil {
 		return nil, err
 	}
+	var witnesses uint64
+	countWitnesses := func(edges []BoundaryEdge) error {
+		for i, edge := range edges {
+			if i%256 == 0 {
+				if err := m.contextErr(); err != nil {
+					return err
+				}
+			}
+			if edge.snapshot != nil {
+				witnesses++
+			}
+		}
+		return nil
+	}
+	if err := countWitnesses(out.Outer); err != nil {
+		return nil, err
+	}
+	for _, hole := range out.Holes {
+		if err := countWitnesses(hole); err != nil {
+			return nil, err
+		}
+	}
+	if err := m.charge(witnesses, witnesses, witnesses*256); err != nil {
+		return nil, err
+	}
 	out.sketch = scene.owner
 	for i, entity := range out.Entities {
 		mapped, ok := original[entity]

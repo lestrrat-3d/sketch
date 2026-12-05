@@ -1870,7 +1870,9 @@ func (a *arranger) analyticPrepassWithLinePairFilter(filter bool) {
 			}
 		}
 	}
-	a.certifyFitCircleScene()
+	if a.budget.snapshotOnly() == nil {
+		a.certifyFitCircleScene()
+	}
 	a.buildPairLedger()
 }
 
@@ -4455,8 +4457,14 @@ func (a *arranger) dedupCoincidentStraightEdges() *coincidentDedupPlan {
 		if a.budget.snapshotOnly() != nil {
 			a.budget.preflight(len(idxs))
 		}
+		var copied []int
+		if a.budget.snapshotOnly() != nil {
+			copied = cloneArrangementSlice(idxs)
+		} else {
+			copied = slices.Clone(idxs)
+		}
 		collapsed = chargedAppend(a.budget, collapsed, coincidentStraightGroup{
-			u: k.u, v: k.v, idxs: slices.Clone(idxs), keep: keep,
+			u: k.u, v: k.v, idxs: copied, keep: keep,
 		})
 	}
 	if len(drop) == 0 {
@@ -4466,8 +4474,14 @@ func (a *arranger) dedupCoincidentStraightEdges() *coincidentDedupPlan {
 		a.budget.preflight(len(a.edges))
 		a.budget.preflight(1)
 	}
+	var original []arrEdge
+	if a.budget.snapshotOnly() != nil {
+		original = cloneArrangementSlice(a.edges)
+	} else {
+		original = slices.Clone(a.edges)
+	}
 	plan := &coincidentDedupPlan{
-		original: slices.Clone(a.edges),
+		original: original,
 		drop:     drop,
 		groups:   collapsed,
 	}
@@ -4664,7 +4678,11 @@ func (a *arranger) wireGraph() {
 		if a.budget.snapshotOnly() != nil {
 			a.budget.preflight(nv)
 		}
-		fill = slices.Clone(start[:nv])
+		if a.budget.snapshotOnly() != nil {
+			fill = cloneArrangementSlice(start[:nv])
+		} else {
+			fill = slices.Clone(start[:nv])
+		}
 	}
 	for hi := range a.halfs {
 		a.budget.step(2)

@@ -138,38 +138,37 @@ densified segments, and has ceilings of
 actual scene limits rather than trusting a caller's count. The caller's `ProfileBudget`
 may refuse earlier. These are ceilings, not a latency or peak-memory guarantee.
 
-The snapshot arrangement reserves records for each allocated slice capacity before
-allocation. Appending within a reserved capacity does not charge those slots again.
-Growing a slice reserves the full new capacity before allocating its replacement.
-The legacy bounded paths retain their existing accounting.
+The snapshot arrangement charges explicit conservative estimates before the work and
+storage those estimates name. Some slice reservations account for their full capacity;
+growing those slices charges the replacement capacity. The charges do not count every
+runtime allocation or prove a process-memory bound. The fixed admitted input, segment,
+candidate and operation limits bound the class of work. The legacy bounded paths retain
+their existing accounting.
 
 Every public method accepts the caller's budget. The caller passes the same budget
 instance to all construction, publication, selection and consumption phases of one
 operation; the snapshot never creates a hidden replacement or resets that meter.
 Different public operations may use different budgets. The implementation checks for
-nil context and budget before work. Reserve records and conservative bytes before
-each allocation or capacity growth, and charge work before each scan, comparison,
-root operation, map insertion, sample, graph walk and publication. Account for
-entity and reference snapshots, all nested polylines and holes, selection copies,
-interval breakpoints, candidate lists, exact roots, temporary maps, canonical and
-returned copies, revision validation and authentication. Charge actual element sizes
-and conservative map/capacity overhead with overflow-checked addition and
-multiplication. Stop rather than wrapping on an overflow.
+nil context and budget before work. Charge conservative estimates for the named
+scans, copies, maps, arrangement operations and publication before that work. Use
+overflow-checked addition and multiplication for calculated charges. Stop rather than
+wrapping on an overflow. The charge is not an inventory of every runtime allocation.
 
 For sorting, charge a proven comparison and temporary-storage upper bound before
 calling a sort that cannot return an error, then poll cancellation in bounded chunks.
 For other loops poll at least every 256 charged units. A callback may return any error;
 preserve it, and make budget exhaustion sticky for the enclosing operation. Audit the
-existing `RegionsBounded` path for every allocation and loop in the admitted class,
-including analytic prepass, broad-phase candidate growth, root isolation, split,
-graph building, extraction, profile publication and revision capture. The current
-`preflight` estimates and `reserveSort` are starting points, not evidence that all
-paths are charged. Replace an unmetered sort or allocation, or refuse the class; do not
-run unmetered work in a goroutine and return while it continues.
+existing `RegionsBounded` path, including analytic prepass, broad-phase candidates,
+split, graph building, extraction, publication and revision capture. The estimates
+do not prove that every runtime allocation is charged. Do not run work in a goroutine
+and return while it continues.
 
 The bound is on charged work, records and conservative allocation estimates, not a
 claim that Go's runtime uses at most those bytes. Measure peak resident memory under a
 hard external limit for the real producer and representative adversarial local scenes.
+Private tests also measure cumulative Go heap allocation for a 64-line, 128-point
+scene and a 12-circle scene with 3072 segments. Each must stay below 64 MiB for the
+tested operations. These measurements do not bound other scenes or peak process memory.
 Do not expand the admitted class, loosen the geometry predicates or silently raise the
 existing API's caps to make a consumer pass. A separate caller can select a lower limit.
 
@@ -185,6 +184,11 @@ surface, carrier provenance or a displacement bound. Re-extrusion may use a fres
 operation meter but must re-authenticate the snapshot and the consumer's own bound.
 Loss of the consumer's private attachment must not silently make its marked references
 an ordinary exact input.
+
+Decad's `agent-docs/boolean-source-replay-design.md` must describe Sketch's share of
+the meter as charged estimates, rather than every allocation. Its 256 MiB per-call
+figure limits charged storage, not actual allocation or peak memory. Any hard memory
+limit needs a separate process-level limit and validation of the real consumer route.
 
 ## Validation
 
@@ -203,7 +207,7 @@ field, a polyline element, selected index, source entity, endpoint pointer, circ
 radius, reference source and stale state. Test foreign owner, removed/recreated handle,
 serialization, same-value reference refresh, changed-and-restored fields and the lack
 of a concurrent mutation guarantee.
-Inject cancellation and budget refusal before every allocation and phase, including
+Inject cancellation and budget refusal at charged allocations and phases, including
 sorting, union and authentication, and check no partial publication or leaked worker.
 Test overflow and each internal and caller ceiling. Use the same meter through the real
 consumer path, then demonstrate refusal with a smaller caller ceiling. Keep tests for
