@@ -1,5 +1,7 @@
 package exactline
 
+import "unsafe"
+
 // Coordinate identifies a coordinate of a directed line in snapshot order.
 // It is a snapshot-local address, not a graph identity.
 type Coordinate struct {
@@ -158,6 +160,14 @@ func (s *Snapshot) compareCoordinatesLocked(a, b Coordinate) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return o.compareAnyRational(x, y)
+}
+
+func (o *Operation) compareAnyRational(x, y Rational) (int, error) {
+	if len(x.Numerator) > inputWords*4 || len(x.Denominator) > inputWords*4 ||
+		len(y.Numerator) > inputWords*4 || len(y.Denominator) > inputWords*4 {
+		return o.compareWideRational(x, y)
+	}
 	// Four 4096-bit inputs and two 8192-bit products are live here.
 	const scratchBytes = 4*inputWords*4 + 2*2*inputWords*4
 	if err := o.reserve(scratchBytes); err != nil {
@@ -165,4 +175,47 @@ func (s *Snapshot) compareCoordinatesLocked(a, b Coordinate) (int, error) {
 	}
 	defer func() { o.usage.Bytes -= scratchBytes }()
 	return o.compareRational(x, y)
+}
+
+type compareWideScratch struct {
+	r [2]wideRat
+	p [2]wideNat
+}
+
+func (o *Operation) compareWideRational(a, b Rational) (int, error) {
+	amount := uint64(unsafe.Sizeof(compareWideScratch{}))
+	if err := o.reserve(amount); err != nil {
+		return 0, err
+	}
+	defer func() { o.usage.Bytes -= amount }()
+	w := new(compareWideScratch)
+	if err := o.wideRatLoad(&w.r[0], a); err != nil {
+		return 0, err
+	}
+	if err := o.wideRatLoad(&w.r[1], b); err != nil {
+		return 0, err
+	}
+	if a.Negative != b.Negative {
+		if a.Negative {
+			return -1, o.check()
+		}
+		return 1, o.check()
+	}
+	if err := o.wideMul(&w.p[0], &w.r[0].n, &w.r[1].d); err != nil {
+		return 0, err
+	}
+	if err := o.wideMul(&w.p[1], &w.r[1].n, &w.r[0].d); err != nil {
+		return 0, err
+	}
+	c, err := o.wideCmp(&w.p[0], &w.p[1])
+	if err != nil {
+		return 0, err
+	}
+	if a.Negative {
+		c = -c
+	}
+	if err := o.check(); err != nil {
+		return 0, err
+	}
+	return c, nil
 }

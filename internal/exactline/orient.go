@@ -26,6 +26,9 @@ type orientationScratch struct {
 }
 
 func (o *Operation) wideLoad(dst *wideNat, src []byte) error {
+	if len(src) > wideWords*4 {
+		return o.limit()
+	}
 	dst.n = (len(src) + 3) / 4
 	for i := 0; i < len(src); i++ {
 		if i%256 == 0 {

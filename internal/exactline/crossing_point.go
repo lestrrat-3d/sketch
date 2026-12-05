@@ -25,6 +25,11 @@ func (s *Snapshot) CrossingPoint(first, second uint64) (Point, error) {
 	if s.closed {
 		return Point{}, ErrClosed
 	}
+	return s.crossingPointLocked(first, second, nil)
+}
+
+func (s *Snapshot) crossingPointLocked(first, second uint64, retained *uint64) (Point, error) {
+	o := s.owner
 	kind, err := s.segmentContactLocked(first, second)
 	if err != nil {
 		return Point{}, err
@@ -83,7 +88,12 @@ func (s *Snapshot) CrossingPoint(first, second uint64) (Point, error) {
 	if err := o.reserve(uint64(n)); err != nil {
 		return Point{}, err
 	}
-	defer func() { o.usage.Bytes -= uint64(n) }()
+	transferred := false
+	defer func() {
+		if !transferred {
+			o.usage.Bytes -= uint64(n)
+		}
+	}()
 	x, err := o.copyWideRational(&w.r[23])
 	if err != nil {
 		return Point{}, err
@@ -94,6 +104,10 @@ func (s *Snapshot) CrossingPoint(first, second uint64) (Point, error) {
 	}
 	if err := o.check(); err != nil {
 		return Point{}, err
+	}
+	if retained != nil {
+		*retained += uint64(n)
+		transferred = true
 	}
 	return Point{X: x, Y: y}, nil
 }
