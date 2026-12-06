@@ -27,6 +27,7 @@ type RationalEventProvenance = exactline.EventProvenance
 type RationalLineInfo = exactline.LineInfo
 type RationalEdgeUse = exactline.EdgeUse
 type RationalCycleInfo = exactline.CycleInfo
+type RationalBoundaryInfo = exactline.BoundaryInfo
 
 const (
 	RationalEventTriangle = exactline.EventTriangle
@@ -362,6 +363,32 @@ func (f *RationalFaces) Edge(id RationalFaceID, index int) (RationalPointID, Rat
 		return RationalPointID{}, RationalPointID{}, ErrExactForeign
 	}
 	a, b, err := f.inner.CycleEdge(id.index, index)
+	if err != nil {
+		return RationalPointID{}, RationalPointID{}, err
+	}
+	return RationalPointID{f.graph, a}, RationalPointID{f.graph, b}, nil
+}
+
+// Boundary returns one of the face's directed boundary cycles.
+func (f *RationalFaces) Boundary(id RationalFaceID, cycle int) (RationalBoundaryInfo, error) {
+	if f == nil || f.inner == nil {
+		return RationalBoundaryInfo{}, ErrExactInvalid
+	}
+	if id.owner != f {
+		return RationalBoundaryInfo{}, ErrExactForeign
+	}
+	return f.inner.Boundary(id.index, cycle)
+}
+
+// BoundaryEdge returns graph-local endpoints of one directed cycle edge.
+func (f *RationalFaces) BoundaryEdge(id RationalFaceID, cycle, index int) (RationalPointID, RationalPointID, error) {
+	if f == nil || f.inner == nil {
+		return RationalPointID{}, RationalPointID{}, ErrExactInvalid
+	}
+	if id.owner != f {
+		return RationalPointID{}, RationalPointID{}, ErrExactForeign
+	}
+	a, b, err := f.inner.BoundaryEdge(id.index, cycle, index)
 	if err != nil {
 		return RationalPointID{}, RationalPointID{}, err
 	}

@@ -8,6 +8,13 @@ type faceCycle struct {
 	first, length int
 	area          Rational
 	exterior      bool
+	component     int
+	face          int
+}
+type faceRecord struct {
+	cycles   []int
+	area     Rational
+	exterior bool
 }
 
 // FaceWalks owns oriented boundary cycles of one subdivision. The initial
@@ -17,6 +24,7 @@ type FaceWalks struct {
 	graph  *Subdivision
 	halves []halfEdge
 	cycles []faceCycle
+	faces  []faceRecord
 	bytes  uint64
 	closed bool
 }
@@ -172,7 +180,6 @@ func (g *Subdivision) WalkFaces() (*FaceWalks, error) {
 		}
 		f.halves[i].next = ports[prev].half
 	}
-	outer := 0
 	for i := range f.halves {
 		if f.halves[i].cycle >= 0 {
 			continue
@@ -211,16 +218,13 @@ func (g *Subdivision) WalkFaces() (*FaceWalks, error) {
 			return nil, ErrUnsupportedTopology
 		}
 		exterior := area.Negative
-		if exterior {
-			outer++
-		}
 		f.cycles, err = appendAccounted(o, &f.bytes, f.cycles, faceCycle{first: i, length: length, area: area, exterior: exterior})
 		if err != nil {
 			return nil, err
 		}
 	}
-	if outer != 1 {
-		return nil, ErrUnsupportedTopology
+	if err := f.groupFaces(); err != nil {
+		return nil, err
 	}
 	if err := o.check(); err != nil {
 		return nil, err

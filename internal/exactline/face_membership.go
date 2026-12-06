@@ -62,7 +62,7 @@ func (f *FaceWalks) Classify() (*Membership, error) {
 		}
 	}()
 	outer := -1
-	for i, c := range f.cycles {
+	for i, c := range f.faces {
 		var err error
 		m.rows, err = appendAccounted(o, &m.bytes, m.rows, membershipRow{})
 		if err != nil {
@@ -93,7 +93,8 @@ func (f *FaceWalks) Classify() (*Membership, error) {
 			if err := o.charge(1, 0); err != nil {
 				return nil, err
 			}
-			left, right := f.halves[2*edge].cycle, f.halves[2*edge+1].cycle
+			left := f.cycles[f.halves[2*edge].cycle].face
+			right := f.cycles[f.halves[2*edge+1].cycle].face
 			if left != current && right != current {
 				continue
 			}
@@ -248,7 +249,7 @@ func (m *Membership) SelectActive(sourceIDs []uint64) (*Selection, error) {
 	}()
 	for i, r := range m.rows {
 		chosen := false
-		if !m.faces.cycles[i].exterior {
+		if !m.faces.faces[i].exterior {
 			for k := range active {
 				chosen = chosen || r.bits[k]&active[k] != 0
 			}
@@ -280,7 +281,7 @@ func (s *Selection) Selected(cycle int) (bool, error) {
 	if s.closed || !s.membership.valid() {
 		return false, ErrClosed
 	}
-	if cycle < 0 || cycle >= len(s.selected) || s.membership.faces.cycles[cycle].exterior {
+	if cycle < 0 || cycle >= len(s.selected) || s.membership.faces.faces[cycle].exterior {
 		return false, ErrInvalid
 	}
 	return s.selected[cycle], o.check()

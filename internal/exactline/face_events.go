@@ -33,19 +33,20 @@ func (f *FaceWalks) eventFacesLocked(index int) ([]int, error) {
 		if h.from != pointID {
 			continue
 		}
+		face := f.cycles[h.cycle].face
 		found := false
 		for _, id := range out {
 			if err := o.charge(1, 0); err != nil {
 				return nil, err
 			}
-			if id == h.cycle {
+			if id == face {
 				found = true
 				break
 			}
 		}
 		if !found {
 			var err error
-			out, err = appendAccounted(o, &held, out, h.cycle)
+			out, err = appendAccounted(o, &held, out, face)
 			if err != nil {
 				return nil, err
 			}
@@ -59,58 +60,38 @@ func (f *FaceWalks) eventFacesLocked(index int) ([]int, error) {
 	}
 	p := f.graph.points[pointID]
 	inside := -1
+	insideCycle := -1
 	exterior := -1
+	for i, face := range f.faces {
+		if face.exterior {
+			exterior = i
+			break
+		}
+	}
 	for i, c := range f.cycles {
 		if c.exterior {
-			if exterior >= 0 {
-				return nil, ErrUnsupportedTopology
-			}
-			exterior = i
 			continue
 		}
-		odd := false
-		cur := c.first
-		for j := 0; j < c.length; j++ {
-			if err := o.charge(1, 0); err != nil {
-				return nil, err
-			}
-			h := f.halves[cur]
-			a, b := f.graph.points[h.from], f.graph.points[h.to]
-			on, err := o.pointOnLine(a, b, p)
-			if err != nil {
-				return nil, err
-			}
-			if on {
-				return nil, ErrInvalid
-			}
-			ay, err := o.compareAnyRational(a.Y, p.Y)
-			if err != nil {
-				return nil, err
-			}
-			by, err := o.compareAnyRational(b.Y, p.Y)
-			if err != nil {
-				return nil, err
-			}
-			if (ay > 0) != (by > 0) {
-				sign, err := o.orientationPoints(a, b, p)
-				if err != nil {
-					return nil, err
-				}
-				if by > ay && sign > 0 || by < ay && sign < 0 {
-					odd = !odd
-				}
-			}
-			cur = h.next
+		odd, on, err := f.cycleContains(i, p)
+		if err != nil {
+			return nil, err
 		}
-		if cur != c.first {
+		if on {
 			return nil, ErrInvalid
 		}
-		if odd {
-			if inside >= 0 {
-				return nil, ErrUnsupportedTopology
-			}
-			inside = i
+		if !odd {
+			continue
 		}
+		if insideCycle >= 0 {
+			cmp, err := o.compareAnyRational(c.area, f.cycles[insideCycle].area)
+			if err != nil {
+				return nil, err
+			}
+			if cmp >= 0 {
+				continue
+			}
+		}
+		insideCycle, inside = i, c.face
 	}
 	if inside < 0 {
 		inside = exterior
