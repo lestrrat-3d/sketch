@@ -8,13 +8,14 @@ import (
 )
 
 var (
-	ErrInvalid     = errors.New("exactline: invalid input")
-	ErrLimit       = errors.New("exactline: operation limit exceeded")
-	ErrBusy        = errors.New("exactline: operation is busy")
-	ErrClosed      = errors.New("exactline: handle is closed")
-	ErrOutstanding = errors.New("exactline: outstanding handles")
-	ErrForeign     = errors.New("exactline: foreign handle")
-	ErrShortBuffer = errors.New("exactline: short output buffer")
+	ErrInvalid             = errors.New("exactline: invalid input")
+	ErrLimit               = errors.New("exactline: operation limit exceeded")
+	ErrBusy                = errors.New("exactline: operation is busy")
+	ErrClosed              = errors.New("exactline: handle is closed")
+	ErrOutstanding         = errors.New("exactline: outstanding handles")
+	ErrForeign             = errors.New("exactline: foreign handle")
+	ErrShortBuffer         = errors.New("exactline: short output buffer")
+	ErrUnsupportedTopology = errors.New("exactline: unsupported topology")
 )
 
 const (

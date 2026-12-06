@@ -115,6 +115,17 @@ It omits tests, examples, internal commands and tooling.
 | `geom/modify.go` | SplitLineAt, SplitArcAt, SplitCircleAt, ExtendLineTo, Fillet, Chamfer, ArcThroughPoints |
 | `geom/nearest.go` | NearestParamPeriodicCubicBSpline, NearestParamFitSpline, NearestParamConic, NearestParamNURBS |
 | `geom/nurbs.go` | NURBS, NewNURBS, NURBS.Rational, NURBS.Domain, NURBS.Eval, NURBS.EvalDeriv, NURBS.Endpoints, NURBS.Polyline, NURBS.InteriorKnots, ClampedUniformKnots |
+| `geom/rational_arrangement.go` | ExactLimits, ExactUsage, Rational, RationalPoint, RationalLine, RationalLoop, RationalSource, RationalScene, RationalSegment, RationalTriangleScene, RationalEvent, RationalEventRef |
+| `geom/rational_arrangement.go` | RationalEventRefKind, RationalEventProvenance, RationalLineInfo, RationalEdgeUse, RationalCycleInfo, RationalBoundaryInfo, RationalEventTriangle, RationalEventEdge |
+| `geom/rational_arrangement.go` | RationalEventSegment, ErrExactInvalid, ErrExactLimit, ErrExactBusy, ErrExactClosed, ErrExactOutstanding, ErrExactForeign, ErrExactShortBuffer, ErrExactUnsupportedTopology |
+| `geom/rational_arrangement.go` | ExactOperation, NewExactOperation, ExactOperation.Charge, ExactReservation, ExactOperation.Reserve, ExactReservation.Close, ExactOperation.Usage, ExactOperation.Close |
+| `geom/rational_arrangement.go` | RationalSnapshot, ExactOperation.NewRationalSnapshot, ExactOperation.NewTriangleSnapshot, RationalSnapshot.Authenticate, RationalSnapshot.AuthenticateTriangle |
+| `geom/rational_arrangement.go` | RationalSnapshot.LineCount, RationalSnapshot.ReadLine, RationalSnapshot.SegmentCount, RationalSnapshot.Segment, RationalSnapshot.EventCount, RationalSnapshot.Event |
+| `geom/rational_arrangement.go` | RationalSnapshot.Close, RationalSubdivision, RationalPointID, RationalEdge, RationalSnapshot.Subdivide, RationalSubdivision.Counts, RationalSubdivision.Edge, RationalSubdivision.Use |
+| `geom/rational_arrangement.go` | RationalSubdivision.Parameters, RationalSubdivision.Point, RationalSubdivision.EventPoint, RationalSubdivision.Close, RationalFaces, RationalFaceID, RationalSubdivision.WalkFaces |
+| `geom/rational_arrangement.go` | RationalFaces.Count, RationalFaces.EdgeFaces, RationalFaces.Face, RationalFaces.Edge, RationalFaces.Boundary, RationalFaces.BoundaryEdge, RationalFaces.EventFaces, RationalFaces.Close |
+| `geom/rational_arrangement.go` | RationalMembership, RationalFaces.Classify, RationalMembership.Inside, RationalMembership.Close, RationalSelection, RationalMembership.SelectActive, RationalSelection.Selected |
+| `geom/rational_arrangement.go` | RationalSelection.EventSelected, RationalSelection.Close |
 | `geom/region.go` | Orientation, CW, CCW, BoundaryEdge, BoundaryEdge.LineLineCrossingAtStart, BoundaryEdge.LineLineCrossingAtEnd, BoundaryEdge.LineCircleCrossingAtStart, BoundaryEdge.LineCircleCrossingAtEnd |
 | `geom/region.go` | BoundaryEdge.LineArcCrossingAtStart, BoundaryEdge.LineArcCrossingAtEnd, Region, Chain, Arrangement, ClosedCurve |
 | `geom/sample.go` | Line.Polyline, Circle.Polyline, Arc.Polyline, EllipticalArc.Polyline, Conic.Polyline, Ellipse.Polyline |

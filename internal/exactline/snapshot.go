@@ -29,10 +29,13 @@ type Scene struct{ Sources []Source }
 
 // Snapshot owns a canonical private copy of a scene. Do not copy a Snapshot.
 type Snapshot struct {
-	owner  *Operation
-	scene  Scene
-	bytes  uint64
-	closed bool
+	owner    *Operation
+	scene    Scene
+	segments []Segment
+	events   []PointEvent
+	extended bool
+	bytes    uint64
+	closed   bool
 }
 
 type sceneSize struct {
@@ -321,6 +324,14 @@ func (s *Snapshot) Authenticate(in Scene) error {
 	if s.closed {
 		return ErrClosed
 	}
+	if s.extended {
+		return ErrInvalid
+	}
+	return s.authenticateLocked(in)
+}
+
+func (s *Snapshot) authenticateLocked(in Scene) error {
+	o := s.owner
 	other, size, err := o.capture(in)
 	if err != nil {
 		return err
@@ -382,6 +393,8 @@ func (s *Snapshot) Close() error {
 	defer o.leave()
 	if !s.closed {
 		s.scene = Scene{}
+		s.segments = nil
+		s.events = nil
 		o.usage.Bytes -= s.bytes
 		o.outstanding--
 		s.closed = true
