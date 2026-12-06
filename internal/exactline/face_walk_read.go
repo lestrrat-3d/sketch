@@ -23,6 +23,29 @@ func (f *FaceWalks) Count() (int, error) {
 	return len(f.cycles), o.check()
 }
 
+// EdgeFaces returns the cycles on the left and right of a graph edge.
+func (f *FaceWalks) EdgeFaces(edge int) (int, int, error) {
+	if f == nil || f.owner == nil {
+		return 0, 0, ErrInvalid
+	}
+	o := f.owner
+	if err := o.enter(true); err != nil {
+		return 0, 0, err
+	}
+	defer o.leave()
+	if f.closed || f.graph.closed || f.graph.snapshot.closed {
+		return 0, 0, ErrClosed
+	}
+	if edge < 0 || edge >= len(f.graph.edges) {
+		return 0, 0, ErrInvalid
+	}
+	a, b := f.halves[2*edge].cycle, f.halves[2*edge+1].cycle
+	if err := o.check(); err != nil {
+		return 0, 0, err
+	}
+	return a, b, nil
+}
+
 // Cycle returns a cycle description with caller-owned rational bytes.
 func (f *FaceWalks) Cycle(index int) (CycleInfo, error) {
 	if f == nil || f.owner == nil {
