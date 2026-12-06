@@ -69,8 +69,6 @@ It omits tests, examples, internal commands and tooling.
 | `scene_builder.go` | ErrInvalidSceneContext, ErrSceneBuilderClosed, SketchSceneBuilder, World.CreateSketchContext, SketchSceneBuilder.CreatePoint, SketchSceneBuilder.CreateLine, SketchSceneBuilder.CreateCircle |
 | `scene_builder.go` | SketchSceneBuilder.CreateArc |
 | `scene_builder_reference.go` | SketchSceneBuilder.CreateReferencePoint, SketchSceneBuilder.CreateReferenceLine, SketchSceneBuilder.CreateReferenceArc, SketchSceneBuilder.CreateReferenceCircle |
-| `scratch_probe_bridge.go` | ProbeRational, ProbePoint, ProbeLine, ProbeLoop, ProbeSource, ProbeScene, ProbeLimits, ProbeReservation, ProbeExactOperation, ProbeTriangleScene, ProbeSegment, ProbeSubdivision |
-| `scratch_probe_bridge.go` | ProbePointID, ProbePointEvent, ProbeEventRef, ProbeEventProvenance, ProbeEventTriangle, ProbeOperation |
 | `sketch.go` | Sketch, Sketch.Origin, Sketch.Plane, Sketch.World, Sketch.Points, Sketch.Entities, Sketch.Constraints, Sketch.WorldPolyline, Point, Point.IsStale, Point.X, Point.Y, Point.ID, Point.Name, Point.SetName |
 | `sketch.go` | Point.IsConstruction, Point.SetConstruction, Point.Geometry, Point.World, Point.WorldErr, Point.DistanceTo, Point.DistanceToLine, Sketch.CreatePoint, Point.MoveTo, Sketch.Fix, Sketch.Unfix |
 | `sketch.go` | Point.IsFixed, Sketch.FixEntity, Sketch.UnfixEntity, Sketch.EntityFixed, Entity, Circular, Elliptical, Line, Line.IsConstruction, Line.SetConstruction, Line.IsStale, Line.Geometry, Line.Length |
@@ -118,15 +116,16 @@ It omits tests, examples, internal commands and tooling.
 | `geom/nearest.go` | NearestParamPeriodicCubicBSpline, NearestParamFitSpline, NearestParamConic, NearestParamNURBS |
 | `geom/nurbs.go` | NURBS, NewNURBS, NURBS.Rational, NURBS.Domain, NURBS.Eval, NURBS.EvalDeriv, NURBS.Endpoints, NURBS.Polyline, NURBS.InteriorKnots, ClampedUniformKnots |
 | `geom/rational_arrangement.go` | ExactLimits, ExactUsage, Rational, RationalPoint, RationalLine, RationalLoop, RationalSource, RationalScene, RationalSegment, RationalTriangleScene, RationalEvent, RationalEventRef |
-| `geom/rational_arrangement.go` | RationalEventRefKind, RationalEventProvenance, RationalLineInfo, RationalEdgeUse, RationalCycleInfo, RationalEventTriangle, RationalEventEdge, RationalEventSegment, ErrExactInvalid |
-| `geom/rational_arrangement.go` | ErrExactLimit, ErrExactBusy, ErrExactClosed, ErrExactOutstanding, ErrExactForeign, ErrExactShortBuffer, ErrExactUnsupportedTopology, ExactOperation, NewExactOperation |
-| `geom/rational_arrangement.go` | ExactOperation.Charge, ExactReservation, ExactOperation.Reserve, ExactReservation.Close, ExactOperation.Usage, ExactOperation.Close, RationalSnapshot |
-| `geom/rational_arrangement.go` | ExactOperation.NewRationalSnapshot, ExactOperation.NewTriangleSnapshot, RationalSnapshot.Authenticate, RationalSnapshot.AuthenticateTriangle, RationalSnapshot.LineCount |
-| `geom/rational_arrangement.go` | RationalSnapshot.ReadLine, RationalSnapshot.SegmentCount, RationalSnapshot.Segment, RationalSnapshot.EventCount, RationalSnapshot.Event, RationalSnapshot.Close, RationalSubdivision |
-| `geom/rational_arrangement.go` | RationalPointID, RationalEdge, RationalSnapshot.Subdivide, RationalSubdivision.Counts, RationalSubdivision.Edge, RationalSubdivision.Use, RationalSubdivision.Parameters |
-| `geom/rational_arrangement.go` | RationalSubdivision.Point, RationalSubdivision.EventPoint, RationalSubdivision.Close, RationalFaces, RationalFaceID, RationalSubdivision.WalkFaces, RationalFaces.Count |
-| `geom/rational_arrangement.go` | RationalFaces.EdgeFaces, RationalFaces.Face, RationalFaces.Edge, RationalFaces.EventFaces, RationalFaces.Close, RationalMembership, RationalFaces.Classify, RationalMembership.Inside |
-| `geom/rational_arrangement.go` | RationalMembership.Close, RationalSelection, RationalMembership.SelectActive, RationalSelection.Selected, RationalSelection.EventSelected, RationalSelection.Close |
+| `geom/rational_arrangement.go` | RationalEventRefKind, RationalEventProvenance, RationalLineInfo, RationalEdgeUse, RationalCycleInfo, RationalBoundaryInfo, RationalEventTriangle, RationalEventEdge |
+| `geom/rational_arrangement.go` | RationalEventSegment, ErrExactInvalid, ErrExactLimit, ErrExactBusy, ErrExactClosed, ErrExactOutstanding, ErrExactForeign, ErrExactShortBuffer, ErrExactUnsupportedTopology |
+| `geom/rational_arrangement.go` | ExactOperation, NewExactOperation, ExactOperation.Charge, ExactReservation, ExactOperation.Reserve, ExactReservation.Close, ExactOperation.Usage, ExactOperation.Close |
+| `geom/rational_arrangement.go` | RationalSnapshot, ExactOperation.NewRationalSnapshot, ExactOperation.NewTriangleSnapshot, RationalSnapshot.Authenticate, RationalSnapshot.AuthenticateTriangle |
+| `geom/rational_arrangement.go` | RationalSnapshot.LineCount, RationalSnapshot.ReadLine, RationalSnapshot.SegmentCount, RationalSnapshot.Segment, RationalSnapshot.EventCount, RationalSnapshot.Event |
+| `geom/rational_arrangement.go` | RationalSnapshot.Close, RationalSubdivision, RationalPointID, RationalEdge, RationalSnapshot.Subdivide, RationalSubdivision.Counts, RationalSubdivision.Edge, RationalSubdivision.Use |
+| `geom/rational_arrangement.go` | RationalSubdivision.Parameters, RationalSubdivision.Point, RationalSubdivision.EventPoint, RationalSubdivision.Close, RationalFaces, RationalFaceID, RationalSubdivision.WalkFaces |
+| `geom/rational_arrangement.go` | RationalFaces.Count, RationalFaces.EdgeFaces, RationalFaces.Face, RationalFaces.Edge, RationalFaces.Boundary, RationalFaces.BoundaryEdge, RationalFaces.EventFaces, RationalFaces.Close |
+| `geom/rational_arrangement.go` | RationalMembership, RationalFaces.Classify, RationalMembership.Inside, RationalMembership.Close, RationalSelection, RationalMembership.SelectActive, RationalSelection.Selected |
+| `geom/rational_arrangement.go` | RationalSelection.EventSelected, RationalSelection.Close |
 | `geom/region.go` | Orientation, CW, CCW, BoundaryEdge, BoundaryEdge.LineLineCrossingAtStart, BoundaryEdge.LineLineCrossingAtEnd, BoundaryEdge.LineCircleCrossingAtStart, BoundaryEdge.LineCircleCrossingAtEnd |
 | `geom/region.go` | BoundaryEdge.LineArcCrossingAtStart, BoundaryEdge.LineArcCrossingAtEnd, Region, Chain, Arrangement, ClosedCurve |
 | `geom/sample.go` | Line.Polyline, Circle.Polyline, Arc.Polyline, EllipticalArc.Polyline, Conic.Polyline, Ellipse.Polyline |
