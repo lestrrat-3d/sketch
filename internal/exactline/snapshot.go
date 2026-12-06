@@ -32,6 +32,7 @@ type Snapshot struct {
 	owner    *Operation
 	scene    Scene
 	segments []Segment
+	events   []PointEvent
 	extended bool
 	bytes    uint64
 	closed   bool
@@ -393,6 +394,7 @@ func (s *Snapshot) Close() error {
 	if !s.closed {
 		s.scene = Scene{}
 		s.segments = nil
+		s.events = nil
 		o.usage.Bytes -= s.bytes
 		o.outstanding--
 		s.closed = true

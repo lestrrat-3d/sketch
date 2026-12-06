@@ -286,6 +286,34 @@ func (s *Selection) Selected(cycle int) (bool, error) {
 	return s.selected[cycle], o.check()
 }
 
+// EventSelected reports whether a selected face closure contains the event.
+func (s *Selection) EventSelected(index int) (bool, error) {
+	if s == nil || s.owner == nil {
+		return false, ErrInvalid
+	}
+	o := s.owner
+	if err := o.enter(true); err != nil {
+		return false, err
+	}
+	defer o.leave()
+	if s.closed || !s.membership.valid() {
+		return false, ErrClosed
+	}
+	faces, err := s.membership.faces.eventFacesLocked(index)
+	if err != nil {
+		return false, err
+	}
+	for _, face := range faces {
+		if err := o.charge(1, 0); err != nil {
+			return false, err
+		}
+		if s.selected[face] {
+			return true, o.check()
+		}
+	}
+	return false, o.check()
+}
+
 // Close invalidates the selection and releases its retained logical storage.
 func (s *Selection) Close() error {
 	if s == nil {

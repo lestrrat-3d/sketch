@@ -133,6 +133,28 @@ func (g *Subdivision) Point(id PointID) (Point, error) {
 	return Point{X: x, Y: y}, nil
 }
 
+// EventPoint returns the graph-local exact point for a captured point event.
+func (g *Subdivision) EventPoint(index int) (PointID, error) {
+	if g == nil || g.owner == nil {
+		return PointID{}, ErrInvalid
+	}
+	o := g.owner
+	if err := o.enter(true); err != nil {
+		return PointID{}, err
+	}
+	defer o.leave()
+	if g.closed || g.snapshot.closed {
+		return PointID{}, ErrClosed
+	}
+	if index < 0 || index >= len(g.events) {
+		return PointID{}, ErrInvalid
+	}
+	if err := o.check(); err != nil {
+		return PointID{}, err
+	}
+	return PointID{g, g.events[index]}, nil
+}
+
 // Close invalidates the subdivision and releases its retained reservation.
 func (g *Subdivision) Close() error {
 	if g == nil {
@@ -153,6 +175,7 @@ func (g *Subdivision) Close() error {
 		g.points = nil
 		g.edges = nil
 		g.uses = nil
+		g.events = nil
 		o.usage.Bytes -= g.bytes
 		o.outstanding--
 		g.closed = true

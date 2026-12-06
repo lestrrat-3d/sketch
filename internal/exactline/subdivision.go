@@ -10,6 +10,7 @@ type Subdivision struct {
 	points   []Point
 	edges    []subdivisionEdge
 	uses     []subdivisionUse
+	events   []int
 	bytes    uint64
 	closed   bool
 }
@@ -324,6 +325,27 @@ func (s *Snapshot) Subdivide() (*Subdivision, error) {
 					if err = addCut(v.other, v.id); err != nil {
 						return nil, err
 					}
+				}
+			}
+		}
+	}
+	for _, event := range s.events {
+		id, err := g.addPoint(event.Point)
+		if err != nil {
+			return nil, err
+		}
+		g.events, err = appendAccounted(o, &g.bytes, g.events, id)
+		if err != nil {
+			return nil, err
+		}
+		for i, line := range lines {
+			inside, err := o.pointOnLine(line.a, line.b, event.Point)
+			if err != nil {
+				return nil, err
+			}
+			if inside {
+				if err := addCut(i, id); err != nil {
+					return nil, err
 				}
 			}
 		}

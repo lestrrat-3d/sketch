@@ -11,7 +11,7 @@ type Segment struct {
 type TriangleScene struct {
 	Outlines Scene
 	Segments []Segment
-	Events   []Point
+	Events   []PointEvent
 }
 
 func (o *Operation) captureSegments(in []Segment) ([]Segment, uint64, error) {
@@ -95,9 +95,6 @@ func (o *Operation) NewTriangleSnapshot(in TriangleScene) (*Snapshot, error) {
 		return nil, err
 	}
 	defer o.leave()
-	if len(in.Events) != 0 {
-		return nil, ErrUnsupportedTopology
-	}
 	scene, size, err := o.capture(in.Outlines)
 	if err != nil {
 		return nil, err
@@ -125,13 +122,19 @@ func (o *Operation) NewTriangleSnapshot(in TriangleScene) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	events, eventBytes, err := o.captureEvents(in.Events, scene, segments)
+	if err != nil {
+		o.usage.Bytes -= n
+		return nil, err
+	}
 	if err := o.check(); err != nil {
 		o.usage.Bytes -= n
+		o.usage.Bytes -= eventBytes
 		return nil, err
 	}
 	o.outstanding++
 	keep = true
-	return &Snapshot{owner: o, scene: scene, segments: segments, extended: true, bytes: size + n}, nil
+	return &Snapshot{owner: o, scene: scene, segments: segments, events: events, extended: true, bytes: size + n + eventBytes}, nil
 }
 
 // AuthenticateTriangle compares every directed outline, segment and label.
@@ -149,9 +152,6 @@ func (s *Snapshot) AuthenticateTriangle(in TriangleScene) error {
 	}
 	if !s.extended {
 		return ErrInvalid
-	}
-	if len(in.Events) != 0 {
-		return ErrUnsupportedTopology
 	}
 	if err := s.authenticateLocked(in.Outlines); err != nil {
 		return err
@@ -184,7 +184,7 @@ func (s *Snapshot) AuthenticateTriangle(in TriangleScene) error {
 			return ErrInvalid
 		}
 	}
-	return o.check()
+	return s.authenticateEvents(in.Events)
 }
 
 // SegmentCount returns the number of captured open segments.
