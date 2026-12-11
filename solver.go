@@ -344,6 +344,7 @@ type lmWorkspace struct {
 	structPairStart         []int
 	structDensity           int
 	structuralReady         bool
+	groups                  [][]int
 
 	// The slabs the J, A and M row views are cut from.
 	jBack, aBack, mBack []float64
@@ -533,8 +534,11 @@ func (s *Sketch) lmPlanned(ctx context.Context, free []int, eval func([]float64)
 		if !localBuilt {
 			s.jacobianInto(ws.J, free, m, eval, ws.rp, ws.rm)
 		}
+		var groups [][]int
 		if localBuilt && ws.structuralReady {
-			if !normalEquationsStructuralRowMajorInto(ws, m, n) {
+			if normalEquationsStructuralRowMajorInto(ws, m, n) {
+				groups = ws.independentGroups(n)
+			} else {
 				transposeInto(ws.JT, ws.J, m, n)
 				normalEquationsStructuralInto(ws, m, n)
 			}
@@ -574,10 +578,12 @@ func (s *Sketch) lmPlanned(ctx context.Context, free []int, eval func([]float64)
 			// eliminateInto does, so it saves nothing, and the damped normal
 			// equations often need a pivot swap, where it costs a wasted partial
 			// elimination and a refill (most LM steps in the Enclose benchmarks).
-			noNegZero := fillDampedSystem(ws.M, A, g, n, mu)
-			if !eliminateInto(ws.M, n, noNegZero, ws.delta, ws.nz) {
-				lambda *= 10
-				continue
+			if groups == nil || !ws.solveGroups(groups, mu) {
+				noNegZero := fillDampedSystem(ws.M, A, g, n, mu)
+				if !eliminateInto(ws.M, n, noNegZero, ws.delta, ws.nz) {
+					lambda *= 10
+					continue
+				}
 			}
 			delta := ws.delta
 			// Apply the trial step.
@@ -610,6 +616,83 @@ func (s *Sketch) lmPlanned(ctx context.Context, free []int, eval func([]float64)
 		}
 	}
 	return iter, nil
+}
+
+// independentGroups reads the pairs written by the structural normal equations.
+// Every other off-diagonal entry was cleared to positive zero.
+func (ws *lmWorkspace) independentGroups(n int) [][]int {
+	parent := ws.colStart[:n] // The structural path did not use the numeric column inventory.
+	for i := range parent {
+		parent[i] = i
+	}
+	find := func(i int) int {
+		for parent[i] != i {
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		}
+		return i
+	}
+	count := n
+	for i := range parent {
+		for _, j := range ws.structPairCols[ws.structPairStart[i]:ws.structPairStart[i+1]] {
+			if math.Float64bits(ws.A[i][j]) == negZeroBits {
+				return nil
+			}
+			if i == j || ws.A[i][j] == 0 {
+				continue
+			}
+			if a, b := find(i), find(j); a != b {
+				parent[b] = a
+				count--
+				if count == 1 {
+					return nil
+				}
+			}
+		}
+	}
+	groups := slices.Grow(ws.groups, max(0, n-len(ws.groups)))[:n]
+	ws.groups = groups
+	for i, group := range groups {
+		groups[i] = group[:0]
+	}
+	for i := range parent {
+		root := find(i)
+		groups[root] = append(groups[root], i)
+	}
+	return groups
+}
+
+// solveGroups keeps the original pivot and accumulation order inside each
+// group. Across groups the full solve only subtracts signed zeros from the
+// right-hand side. A zero pivot RHS or solution can retain that sign, so such
+// a step uses the full solve. A nonfinite entry can also change zero products.
+func (ws *lmWorkspace) solveGroups(groups [][]int, mu float64) bool {
+	step := ws.JT[:len(groups)] // The structural row-major path did not need a transpose.
+	for _, group := range groups {
+		size := len(group)
+		if size == 0 {
+			continue
+		}
+		for i, col := range group {
+			row := ws.M[i]
+			for j, other := range group {
+				row[j] = ws.A[col][other]
+			}
+			row[i] += mu + 1e-12
+			row[size] = -ws.g[col]
+		}
+		if !eliminateInto(ws.M, size, true, step, ws.nz) {
+			return false
+		}
+		for i, col := range group {
+			row := ws.M[i]
+			if row[size] == 0 || step[i] == 0 || nonFinite(step[i]) || slices.ContainsFunc(row[:size+1], nonFinite) {
+				return false
+			}
+			ws.delta[col] = step[i]
+		}
+	}
+	return true
 }
 
 // fillDampedSystem copies the normal equations into M and adds the current LM
