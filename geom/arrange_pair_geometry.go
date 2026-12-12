@@ -43,9 +43,17 @@ func boundsDisjoint(a, b exactFitBounds) bool {
 // the two point sets. The axes are the coordinate axes and the normal of every
 // pair of points in either set, a superset of the edge normals of each hull.
 func hullsDisjoint(a, b *exactFitHull) bool {
-	if hullAxisApart(a, b, rat(1), rat(0)) || hullAxisApart(a, b, rat(0), rat(1)) {
+	if boundsDisjoint(hullBounds(a), hullBounds(b)) {
 		return true
 	}
+	var ia, ib integerHull
+	if ia.lift(a) && ib.lift(b) {
+		return integerHullNormalsApart(&ia, &ib)
+	}
+	return rationalHullNormalsApart(a, b)
+}
+
+func rationalHullNormalsApart(a, b *exactFitHull) bool {
 	for _, h := range [2]*exactFitHull{a, b} {
 		for i := range h.points {
 			for j := i + 1; j < len(h.points); j++ {
