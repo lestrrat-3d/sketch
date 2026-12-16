@@ -699,6 +699,14 @@ A dense scene (many mutually overlapping long segments, each with a large active
 set through most of the sweep) stays close to the same cost as the exhaustive scan;
 the win is for sparse curve-heavy scenes, where the active set stays small.
 
+The number of pairs is limited to `maxArrangementRecords` only when the call has a
+budget. `Regions` takes none and returns no error, so `Sketch.Profiles`, `Chains` and
+`Verify` accept any number of pairs. Their time and memory can then grow with the
+square of the number of segments. Use `ProfilesContext` where the scene's size must be
+limited. NEVER call `limitError` or panic with `arrangeAbort` without a budget: only the
+bounded entry points recover it. The pair counters are 64 bits wide, because one
+segment can have more than 65,535 partners in a scene without a limit.
+
 Every tiny segment's reach-expanded box (`segBoxOf`) is computed once and cached on
 the arranger (`segBoxCache`, populated on first use, valid for the arranger's whole
 life since `densify` is the only appender to `a.segs` and it runs before `intersect`).

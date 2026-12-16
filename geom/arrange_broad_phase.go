@@ -162,6 +162,11 @@ func boxesOverlap(a, b segBox) bool {
 // relative order the old lexicographic (i, j) scan did — load-bearing because
 // splitFragments dedups near-equal cut parameters keeping the first, and
 // sort.Slice is unstable.
+//
+// A call with a budget stops when the scene has more than maxArrangementRecords
+// pairs. A call without one has no such limit, and no way to report it: the memory
+// for the pairs then grows with their number, at worst with the square of the
+// number of segments.
 func (a *arranger) candidatePairs() [][]int {
 	n := len(a.segs)
 	cand := make([][]int, a.budget.preflight(n))
@@ -183,39 +188,39 @@ func (a *arranger) candidatePairs() [][]int {
 		}
 		return cmp.Compare(x, y)
 	})
-	counts := make([]uint16, a.budget.preflight(n))
+	// A caller without a budget has no pair limit, so counts and total are 64 bits
+	// wide. They cannot wrap: each visit of the sweep adds one, and no sweep can run
+	// for 2^64 visits.
+	counts := make([]uint64, a.budget.preflight(n))
 	active := make([]int, 0, a.budget.preflight(n))
-	lastNonempty := -1
 	active = a.forEachCandidatePair(boxes, order, active, func(lo, _ int) {
 		counts[lo]++
-		lastNonempty = max(lastNonempty, lo)
 	})
-	total := 0
+	total := uint64(0)
 	for i := range counts {
 		a.budget.step(1)
-		count := int(counts[i])
-		if count > maxArrangementRecords-total {
+		count := counts[i]
+		if a.budget != nil && count > maxArrangementRecords-total {
 			panic(arrangeAbort{a.budget.limitError()})
 		}
 		total += count
-		counts[i] = uint16(total)
+		counts[i] = total
 	}
-	pairs := make([]int, a.budget.preflight(total))
+	if a.budget != nil {
+		a.budget.preflight(int(total)) // at most maxArrangementRecords
+	}
+	// total is not narrowed to int here: where int has 32 bits, a length that does
+	// not fit must fail in make and not wrap.
+	pairs := make([]int, total)
 	a.forEachCandidatePair(boxes, order, active, func(lo, hi int) {
 		counts[lo]--
 		pairs[counts[lo]] = hi
 	})
 	for i := range cand {
 		a.budget.step(1)
-		if i > lastNonempty {
-			continue
-		}
-		start := int(counts[i])
-		end := total
+		start, end := counts[i], total
 		if i+1 < n {
-			if i < lastNonempty {
-				end = int(counts[i+1])
-			}
+			end = counts[i+1]
 		}
 		if start == end {
 			continue
