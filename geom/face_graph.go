@@ -274,7 +274,10 @@ func (g *FaceGraph) walkLoop(elems []LoopElement, n int) LoopWalk {
 			return w
 		}
 	}
-	spanEdges := make([]int, len(g.Edges))
+	var spanEdges []int
+	if hasSpan {
+		spanEdges = make([]int, len(g.Edges))
+	}
 	for _, el := range elems {
 		if !el.Span {
 			continue
@@ -289,7 +292,10 @@ func (g *FaceGraph) walkLoop(elems []LoopElement, n int) LoopWalk {
 	covered := make([]bool, len(g.Edges))
 	degree := map[int]int{}
 	for i, e := range g.Edges {
-		count := spanEdges[i]
+		count := 0
+		if hasSpan {
+			count = spanEdges[i]
+		}
 		for _, s := range e.Covers {
 			if in(s) {
 				count++
