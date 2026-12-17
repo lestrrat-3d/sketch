@@ -333,18 +333,24 @@ type lmWorkspace struct {
 	colWords          int
 	nz                []int
 
-	// structRows/structStart/structBits describe the structural superset of
+	// structRows/structStart describe the structural superset of
 	// each Jacobian column for a successful local residual plan. They are built
 	// once per lm call and remain separate from the numeric-pattern buffers so
 	// a refused local Jacobian cannot overwrite them. structPairCols/Start hold
 	// the ascending supported upper-triangle column pairs for that superset.
 	structRows, structStart []int
-	structBits              []uint64
 	structPairCols          []int
 	structPairStart         []int
 	structDensity           int
 	structuralReady         bool
 	groups                  [][]int
+
+	// pairRowStart, pairRowCols, pairCursor and pairMark are the scratch of the row-wise pair table
+	// (buildStructuralSupport). aSparse records that A holds zero outside the supported pairs, so the
+	// next pass may overwrite those pairs without clearing the rest.
+	pairRowStart, pairRowCols, pairCursor, pairMark []int
+
+	aSparse bool
 
 	// The slabs the J, A and M row views are cut from.
 	jBack, aBack, mBack []float64
@@ -403,6 +409,7 @@ func rowViews(rows [][]float64, slab []float64, count, width int) [][]float64 {
 // when they are large enough.
 func (ws *lmWorkspace) alloc(m, n int) {
 	ws.structuralReady = false
+	ws.aSparse = false
 	ws.jBack = growF64(ws.jBack, m*n)
 	ws.aBack = growF64(ws.aBack, n*n)
 	ws.mBack = growF64(ws.mBack, n*(n+1))
@@ -436,10 +443,6 @@ func (ws *lmWorkspace) alloc(m, n int) {
 		ws.structStart = make([]int, n+1)
 	}
 	ws.structStart = ws.structStart[:n+1]
-	if cap(ws.structBits) < n*ws.colWords {
-		ws.structBits = make([]uint64, n*ws.colWords)
-	}
-	ws.structBits = ws.structBits[:n*ws.colWords]
 	if cap(ws.structPairStart) < n+1 {
 		ws.structPairStart = make([]int, n+1)
 	}
