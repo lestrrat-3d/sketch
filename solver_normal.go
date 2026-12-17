@@ -1,5 +1,7 @@
 package sketch
 
+import "slices"
+
 // transposeInto fills jt with the column-major transpose of the m×n row-major
 // matrix j: jt[c*m+r] holds j[r][c], so column c of j lands in the contiguous
 // run jt[c*m:(c+1)*m]. jt must hold at least m*n entries and j at least m rows
@@ -96,6 +98,7 @@ func normalEquationsInto(a [][]float64, g []float64, jt []float64, r []float64, 
 // can be nonzero at the next, and a stale pattern would silently drop a real
 // term.
 func normalEquationsSparseInto(ws *lmWorkspace, m, n int) {
+	ws.aSparse = false
 	jt, r := ws.JT, ws.r
 	nonzeros := 0
 	for i := 0; i < m*n; i++ {
@@ -242,31 +245,71 @@ func buildStructuralSupport(ws *lmWorkspace, plan *residualPlan, free []int, m, 
 	ws.structStart = starts
 	ws.structDensity = len(rows)
 
-	words := ws.colWords
-	bits := ws.structBits[:n*words]
-	clear(bits)
-	for col := 0; col < n; col++ {
-		colBits := bits[col*words : (col+1)*words]
-		for _, row := range rows[starts[col]:starts[col+1]] {
-			colBits[row/64] |= 1 << (row % 64)
-		}
-	}
 	ws.structuralReady = true
+	ws.aSparse = false
 	if ws.structDensity*2 >= m*n {
 		return true
 	}
 
+	// The pair (i, j) is supported when some row holds both columns. Each row lists its few columns once (in ascending order), and a
+	// column's pairs are the union of the lists of its rows, kept at or after the column and sorted: the pairs the all-pairs scan
+	// of the column bit sets found, in the same order, without examining the pairs no row joins.
+	if cap(ws.pairRowStart) < m+1 {
+		ws.pairRowStart = make([]int, m+1)
+	}
+	rowStart := ws.pairRowStart[:m+1]
+	clear(rowStart)
+	for _, row := range rows {
+		rowStart[row+1]++
+	}
+	for r := 0; r < m; r++ {
+		rowStart[r+1] += rowStart[r]
+	}
+	if cap(ws.pairRowCols) < len(rows) {
+		ws.pairRowCols = make([]int, len(rows))
+	}
+	rowCols := ws.pairRowCols[:len(rows)]
+	if cap(ws.pairCursor) < m {
+		ws.pairCursor = make([]int, m)
+	}
+	cursor := ws.pairCursor[:m]
+	copy(cursor, rowStart[:m])
+	for col := 0; col < n; col++ {
+		for _, row := range rows[starts[col]:starts[col+1]] {
+			rowCols[cursor[row]] = col
+			cursor[row]++
+		}
+	}
+	if cap(ws.pairMark) < n {
+		ws.pairMark = make([]int, n)
+	}
+	mark := ws.pairMark[:n]
+	for i := range mark {
+		mark[i] = -1
+	}
 	pairCols, pairStart := ws.structPairCols[:0], ws.structPairStart
 	for i := 0; i < n; i++ {
 		pairStart[i] = len(pairCols)
-		bi := bits[i*words : (i+1)*words]
-		for j := i; j < n; j++ {
-			bj := bits[j*words : (j+1)*words]
-			for w := range bi {
-				if bi[w]&bj[w] != 0 {
+		first := len(pairCols)
+		for _, row := range rows[starts[i]:starts[i+1]] {
+			for _, j := range rowCols[rowStart[row]:rowStart[row+1]] {
+				if j >= i && mark[j] != i {
+					mark[j] = i
 					pairCols = append(pairCols, j)
-					break
 				}
+			}
+		}
+		if len(pairCols)-first > 24 {
+			slices.Sort(pairCols[first:])
+		} else {
+			for x := first + 1; x < len(pairCols); x++ {
+				v := pairCols[x]
+				y := x
+				for y > first && pairCols[y-1] > v {
+					pairCols[y] = pairCols[y-1]
+					y--
+				}
+				pairCols[y] = v
 			}
 		}
 	}
@@ -297,7 +340,11 @@ func normalEquationsStructuralRowMajorInto(ws *lmWorkspace, m, n int) bool {
 		return false
 	}
 
-	clear(ws.aBack[:n*n])
+	aWas := ws.aSparse
+	ws.aSparse = false
+	if !aWas {
+		clear(ws.aBack[:n*n])
+	}
 	pairCols, pairStart := ws.structPairCols, ws.structPairStart
 	for i := 0; i < n; i++ {
 		rowsI := rows[starts[i]:starts[i+1]]
@@ -315,6 +362,7 @@ func normalEquationsStructuralRowMajorInto(ws *lmWorkspace, m, n int) bool {
 		}
 		ws.g[i] = gs
 	}
+	ws.aSparse = true
 	return true
 }
 
@@ -324,9 +372,12 @@ func normalEquationsStructuralRowMajorInto(ws *lmWorkspace, m, n int) bool {
 // exceptional input keeps the existing dense fallback. Every row inside the
 // superset is accumulated, including finite numeric zeros, in ascending row
 // order so the result matches normalEquationsInto bit for bit. Supported pairs
-// are precomputed once from structBits; the kernel clears A and visits only
-// those pairs in ascending order.
+// are precomputed once from the rows' columns; the kernel visits only those
+// pairs in ascending order and clears A first unless the previous pass left it
+// zero outside them (aSparse).
 func normalEquationsStructuralInto(ws *lmWorkspace, m, n int) {
+	aWas := ws.aSparse
+	ws.aSparse = false
 	jt, r := ws.JT, ws.r
 	rows, starts := ws.structRows, ws.structStart
 	for col := 0; col < n; col++ {
@@ -348,7 +399,9 @@ func normalEquationsStructuralInto(ws *lmWorkspace, m, n int) {
 		return
 	}
 
-	clear(ws.aBack[:n*n])
+	if !aWas {
+		clear(ws.aBack[:n*n])
+	}
 	pairCols, pairStart := ws.structPairCols, ws.structPairStart
 	for i := 0; i < n; i++ {
 		ci := jt[i*m : (i+1)*m]
@@ -368,4 +421,5 @@ func normalEquationsStructuralInto(ws *lmWorkspace, m, n int) {
 		}
 		ws.g[i] = gs
 	}
+	ws.aSparse = true
 }
