@@ -325,6 +325,22 @@ func (g *FaceGraph) walkLoop(elems []LoopElement, n int) LoopWalk {
 	side := make([]int8, n)
 	reached := make([]bool, n)
 	adj := make([][]int, n) // edge indices incident to each region
+	counts := make([]int, n)
+	total := 0
+	for _, e := range g.Edges {
+		for _, f := range [2]int{e.A, e.B} {
+			if f >= 0 {
+				counts[f]++
+				total++
+			}
+		}
+	}
+	incident := make([]int, total)
+	offset := 0
+	for f, count := range counts {
+		adj[f] = incident[offset:offset : offset+count]
+		offset += count
+	}
 	outerCount := 0
 	for _, e := range g.Edges {
 		if e.A == FaceOuter || e.B == FaceOuter {
