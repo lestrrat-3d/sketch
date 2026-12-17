@@ -338,7 +338,7 @@ func (g *FaceGraph) walkLoop(elems []LoopElement, n int) LoopWalk {
 	incident := make([]int, total)
 	offset := 0
 	for f, count := range counts {
-		adj[f] = incident[offset:offset : offset+count]
+		adj[f] = incident[offset : offset : offset+count]
 		offset += count
 	}
 	outerCount := 0
