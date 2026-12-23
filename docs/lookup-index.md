@@ -56,6 +56,7 @@ It omits tests, examples, internal commands and tooling.
 | `profile_junction_line_circle.go` | ErrJunctionWorkLimit, ErrInvalidJunctionContext, RationalBracket, RationalBracket.Bounds, JunctionSourceKind, JunctionLine, JunctionCircle, JunctionArc, JunctionSource |
 | `profile_junction_line_circle.go` | LineCircleJunction, LineCircleJunction.Sources, LineCircleJunction.Point, LineCircleJunction.Parameters, Sketch.CertifyLineCircleJunction |
 | `profile_junction_line_line.go` | Sketch.CertifyLineLineJunction |
+| `profile_set.go` | ErrStaleProfileSet, ProfileSet, Sketch.ProfileSet, ProfileSet.IsStale, ProfileSet.Profiles, ProfileSet.Union |
 | `profile_snapshot.go` | ProfileSnapshot, Sketch.ProfileSnapshotContext, ProfileSnapshot.Profiles, ProfileSnapshot.Union, ProfileSnapshot.Authenticate |
 | `profile_snapshot_scene.go` | ErrSnapshotScene, ErrSnapshotStale, ErrSnapshotProfile |
 | `profile_union.go` | Sketch.UnionProfiles |

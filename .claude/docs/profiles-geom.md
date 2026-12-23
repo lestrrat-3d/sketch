@@ -14,6 +14,7 @@ Detail moved out of CLAUDE.md. Read before touching `Sketch.Profiles`, `Boundary
 | Which declared loops contain a region? | Loop containment |
 | When is a profile invalid or stale? | `Valid` is per-region / A profile is a snapshot |
 | How are adjacent profile regions joined? | `Sketch.UnionProfiles` |
+| How are regions read and joined from one arrangement? | `Sketch.ProfileSet` |
 | How can a consumer bound a curved profile union and authentication? | `docs/bounded-profile-snapshot-design.md` (proposed) |
 | Where does OPEN geometry go? | `chains.go` — open boundary chains |
 | Why did my chain get cut in two? | Where a chain walk stops |
@@ -93,6 +94,15 @@ unions. It returns one outer loop and any holes, with area equal to the sum of
 selected region areas. `Profile.UnionRegionIndices()` returns a copy of the
 sorted selection for consumers that recompute and authenticate a composite
 profile before recording it.
+
+### `Sketch.ProfileSet`
+
+`Sketch.ProfileSet()` (`profile_set.go`) arranges the sketch once and holds the regions, so
+a caller can choose regions and join them without a second arrangement. `Profiles()`
+returns copies and `Union(indices...)` joins the held regions through the code
+`UnionProfiles` runs. The set never takes a `Profile` back from the caller, so a changed
+or foreign profile cannot reach the join. `Union` returns `ErrStaleProfileSet` when
+`Sketch.Revision()` differs from the value read when the set was built.
 
 ### `TStart`/`TEnd`/`TExact` — the sub-range an edge covers
 
