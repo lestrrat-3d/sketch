@@ -125,6 +125,9 @@ coordinates cannot be represented in binary64. The method solves the intersectio
 endpoint float bits; `TExact` alone only certifies the reported parameter
 against the emitted polyline endpoint.
 
+`CertifyLineLineJunctions(pairs)` gives the same verdict per pair and reads
+`Revision()` once. Use it for many corners of one unchanged sketch.
+
 ### Certified line-circle junctions
 
 Use `s.CertifyLineCircleJunction(ctx, left, right)` only for the walked end
@@ -1054,6 +1057,9 @@ An ambiguous analytic contact is the same case and answers the same way. `ok ==
 false` therefore covers three situations: an ellipse/spline in either boundary
 (matching `exactPointInRegion`'s analytic coverage), an ambiguous contact, and
 no classifiable witness anywhere after the radial check.
+A witness whose ray meets an end of a face fragment (`rayMeetsFragEnd`) also
+counts as ignorance: rounding can count that junction twice or not at all
+(`TestProfilesHoleLevelWithCutHole`).
 
 **Its slack is source-local AND derived, and that is what makes it a check at
 all.** The box comparison forgives the sum of the two boxes' own evaluation

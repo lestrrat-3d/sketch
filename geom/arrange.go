@@ -5944,7 +5944,8 @@ func (a *arranger) holeExitsCircleFace(h, f *cycle) bool {
 // The guard rejects only on POSITIVE evidence: a radial exit, a box separation past the two
 // boxes' own round-off, an interior transverse crossing or overlap, or an even
 // crossing parity at a witness the roundoff band did not swallow. A witness the
-// band DID swallow is ignorance, not a counter-example, so it never rejects on
+// band DID swallow, or whose ray passes through an end of a face fragment (see
+// rayMeetsFragEnd), is ignorance, not a counter-example, so it never rejects on
 // its own: an interval that yields no classifiable witness simply contributes
 // nothing. When NOTHING on the hole was classifiable — every witness sat in the
 // face boundary's own round-off band, which is what a hole smaller than that
@@ -6051,7 +6052,7 @@ func (a *arranger) holeLiesInFace(h, f *cycle) (bool, bool) {
 			for _, fraction := range [...]float64{0.25, 0.5, 0.75} {
 				a.budget.step(1)
 				q := hs.at(cuts[i-1] + fraction*(cuts[i]-cuts[i-1]))
-				if a.pointOnCycle(q, f, tol) {
+				if a.pointOnCycle(q, f, tol) || a.rayMeetsFragEnd(q, f, tol) {
 					continue
 				}
 				witnesses++
@@ -6105,6 +6106,28 @@ func (a *arranger) pointOnCycle(q [2]float64, c *cycle, tol float64) bool {
 			math.Hypot(q[0]-s.at(f.pStart)[0], q[1]-s.at(f.pStart)[1]) <= tol ||
 			math.Hypot(q[0]-s.at(f.pEnd)[0], q[1]-s.at(f.pEnd)[1]) <= tol {
 			return true
+		}
+	}
+	return false
+}
+
+// rayMeetsFragEnd reports whether the +x ray from q passes within tol of an end
+// of a fragment of c. The crossing count is unreliable there: the two fragments
+// that share the end evaluate it from different sources, so rounding can put it
+// above the ray for one and on the ray for the other, and the junction then
+// counts twice or not at all. A whole circle has no end.
+func (a *arranger) rayMeetsFragEnd(q [2]float64, c *cycle, tol float64) bool {
+	for _, f := range c.frags {
+		a.budget.step(1)
+		s := &a.sources[f.src]
+		if s.kind == srcCircle && math.Abs(f.pEnd-f.pStart) >= 1-1e-9 {
+			continue
+		}
+		for _, t := range [...]float64{f.pStart, f.pEnd} {
+			p := s.at(t)
+			if p[0] >= q[0]-tol && math.Abs(p[1]-q[1]) <= tol {
+				return true
+			}
 		}
 	}
 	return false
