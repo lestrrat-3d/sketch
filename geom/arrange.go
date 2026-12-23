@@ -5701,7 +5701,7 @@ func (a *arranger) exactPointInRegion(q, exactQ [2]float64, c *cycle) bool {
 	crossings := 0
 	for _, f := range c.frags {
 		a.budget.step(1)
-		crossings += a.rayFragCrossings(exactQ, f)
+		crossings += a.rayFragCrossings(exactQ, rayDirs[0], f)
 	}
 	return crossings%2 == 1
 }
@@ -5945,8 +5945,10 @@ func (a *arranger) holeExitsCircleFace(h, f *cycle) bool {
 // boxes' own round-off, an interior transverse crossing or overlap, or an even
 // crossing parity at a witness the roundoff band did not swallow. A witness the
 // band DID swallow is ignorance, not a counter-example, so it never rejects on
-// its own: an interval that yields no classifiable witness simply contributes
-// nothing. When NOTHING on the hole was classifiable — every witness sat in the
+// its own: an interval whose witnesses all sit in the band simply contributes
+// nothing. A ray through an end of a face fragment cannot be counted either (see
+// rayMeetsFragEnd), so such a witness retries along the other rayDirs; an
+// interval left with no countable ray answers (false, false). When NOTHING on the hole was classifiable — every witness sat in the
 // face boundary's own round-off band, which is what a hole smaller than that
 // band does — the answer is "nothing to check" (false, false) rather than a
 // refusal, and the caller keeps the interior probe's verdict. Rejecting there
@@ -5955,9 +5957,9 @@ func (a *arranger) holeExitsCircleFace(h, f *cycle) bool {
 // analytic contact is the same case and answers the same way.
 //
 // ok is therefore false when either cycle contains a fragment without
-// line/circle/arc closed-form geometry, when a contact is ambiguous, or when no
-// witness anywhere was classifiable — the three "no analytic bound to check"
-// answers.
+// line/circle/arc closed-form geometry, when a contact is ambiguous, when an
+// interval has no countable ray, or when no witness anywhere was classifiable —
+// the four "no analytic bound to check" answers.
 //
 // The only slack the comparison allows is the two boxes' OWN evaluation
 // round-off, derived from the operations that computed them
@@ -5998,6 +6000,7 @@ func (a *arranger) holeLiesInFace(h, f *cycle) (bool, bool) {
 	localScale := math.Max(fhi[0]-flo[0], fhi[1]-flo[1])
 	localScale = math.Max(localScale, math.Max(hhi[0]-hlo[0], hhi[1]-hlo[1]))
 	witnesses := 0
+	uncounted := false
 	for _, hf := range h.frags {
 		a.budget.step(1)
 		hs := &a.sources[hf.src]
@@ -6048,23 +6051,36 @@ func (a *arranger) holeLiesInFace(h, f *cycle) (bool, bool) {
 			if cuts[i] <= cuts[i-1] {
 				continue
 			}
+			blocked, counted := false, false
 			for _, fraction := range [...]float64{0.25, 0.5, 0.75} {
 				a.budget.step(1)
 				q := hs.at(cuts[i-1] + fraction*(cuts[i]-cuts[i-1]))
 				if a.pointOnCycle(q, f, tol) {
 					continue
 				}
+				dir, ok := a.clearRay(q, f, tol)
+				if !ok {
+					blocked = true
+					continue
+				}
+				counted = true
 				witnesses++
 				crossings := 0
 				for _, ff := range f.frags {
 					a.budget.step(1)
-					crossings += a.rayFragCrossings(q, ff)
+					crossings += a.rayFragCrossings(q, dir, ff)
 				}
 				if crossings%2 == 0 {
 					return false, true
 				}
 			}
+			if blocked && !counted {
+				uncounted = true // a later interval may still reject
+			}
 		}
+	}
+	if uncounted {
+		return false, false
 	}
 	if witnesses == 0 {
 		return false, false
@@ -6110,32 +6126,86 @@ func (a *arranger) pointOnCycle(q [2]float64, c *cycle, tol float64) bool {
 	return false
 }
 
-// rayFragCrossings counts how many times the horizontal +x ray from q crosses the
-// line/circle/arc fragment f. Endpoints use a half-open convention (the lower-y
-// endpoint counts, the upper-y one does not) so a ray through a shared vertex is
-// counted once; a ray grazing a circle tangentially (zero discriminant) counts 0.
-func (a *arranger) rayFragCrossings(q [2]float64, f cycFrag) int {
-	s := &a.sources[f.src]
-	if s.kind == srcLine {
-		A := s.at(f.pStart)
-		B := s.at(f.pEnd)
-		return raySegCrossings(q, A, B)
+// rayDir is the unit direction (c, s) of a crossing-count ray.
+type rayDir struct{ c, s float64 }
+
+// rayDirs are the directions a containment ray is tried along. +x comes first and
+// its rotation is the identity, so it counts on the unrotated coordinates.
+var rayDirs = func() [8]rayDir {
+	var dirs [8]rayDir
+	for i := range dirs {
+		dirs[i].s, dirs[i].c = math.Sincos(float64(i))
 	}
-	// circle / arc: the ray's carrier line y=q.y meets the circle at
-	// x = cx ± sqrt(r² − (q.y−cy)²); keep roots to the right of q within the sweep.
-	dy := q[1] - s.cy
+	return dirs
+}()
+
+// local returns p in the frame whose +x axis is d.
+func (d rayDir) local(p [2]float64) [2]float64 {
+	return [2]float64{p[0]*d.c + p[1]*d.s, p[1]*d.c - p[0]*d.s}
+}
+
+// clearRay returns the first of rayDirs whose ray from q meets no end of a
+// fragment of c, and false when every one does.
+func (a *arranger) clearRay(q [2]float64, c *cycle, tol float64) (rayDir, bool) {
+	for _, d := range rayDirs {
+		if !a.rayMeetsFragEnd(q, d, c, tol) {
+			return d, true
+		}
+	}
+	return rayDir{}, false
+}
+
+// rayMeetsFragEnd reports whether the ray from q along d passes within tol of an
+// end of a fragment of c. The crossing count is unreliable there: the two
+// fragments that share the end evaluate it from different sources, so rounding
+// can put it on one side of the ray for one and on the ray for the other, and the
+// junction then counts twice or not at all. A whole circle has no end.
+func (a *arranger) rayMeetsFragEnd(q [2]float64, d rayDir, c *cycle, tol float64) bool {
+	lq := d.local(q)
+	for _, f := range c.frags {
+		a.budget.step(1)
+		s := &a.sources[f.src]
+		if s.kind == srcCircle && math.Abs(f.pEnd-f.pStart) >= 1-1e-9 {
+			continue
+		}
+		for _, t := range [...]float64{f.pStart, f.pEnd} {
+			p := d.local(s.at(t))
+			if p[0] >= lq[0]-tol && math.Abs(p[1]-lq[1]) <= tol {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rayFragCrossings counts how many times the ray from q along d crosses the
+// line/circle/arc fragment f. Endpoints use a half-open convention (the lower
+// endpoint in d's frame counts, the upper one does not) so a ray through a shared
+// vertex is counted once; a ray grazing a circle tangentially (zero
+// discriminant) counts 0.
+func (a *arranger) rayFragCrossings(q [2]float64, d rayDir, f cycFrag) int {
+	s := &a.sources[f.src]
+	lq := d.local(q)
+	if s.kind == srcLine {
+		return raySegCrossings(lq, d.local(s.at(f.pStart)), d.local(s.at(f.pEnd)))
+	}
+	// circle / arc: the ray's carrier line meets the circle at
+	// x = cx ± sqrt(r² − (q.y−cy)²) in d's frame; keep roots ahead of q within
+	// the sweep.
+	centre := d.local([2]float64{s.cx, s.cy})
+	dy := lq[1] - centre[1]
 	disc := s.r*s.r - dy*dy
 	if disc <= 0 {
 		return 0 // miss or tangential graze (no net crossing)
 	}
 	sq := math.Sqrt(disc)
 	count := 0
-	for _, x := range [2]float64{s.cx - sq, s.cx + sq} {
+	for _, dx := range [2]float64{-sq, sq} {
 		a.budget.step(1)
-		if x <= q[0] {
+		if centre[0]+dx <= lq[0] {
 			continue
 		}
-		ang := math.Atan2(dy, x-s.cx)
+		ang := math.Atan2(dx*d.s+dy*d.c, dx*d.c-dy*d.s)
 		if a.angInFragment(s, f, ang) {
 			count++
 		}
