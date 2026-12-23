@@ -1476,10 +1476,19 @@ func (a *arranger) intersect() {
 }
 
 func (a *arranger) intersectWithLinePairFilter(filter bool) {
+	// Stated limits can admit a prepass over many millions of source pairs for a
+	// scene whose pair list they then refuse, so list the pairs first. A scene of
+	// circles only keeps the usual order: disjointCircleSources, which may make
+	// the list unnecessary, needs the prepass's source index.
+	var cand [][]int
+	listed := a.budget.statedLimits() &&
+		slices.ContainsFunc(a.sources, func(s source) bool { return s.kind != srcCircle })
+	if listed {
+		cand = a.candidatePairs()
+	}
 	a.analyticPrepassWithLinePairFilter(filter)
 	skipPairs := a.disjointCircleSources()
-	var cand [][]int
-	if !skipPairs {
+	if !skipPairs && !listed {
 		cand = a.candidatePairs()
 	}
 	for i := range a.segs {

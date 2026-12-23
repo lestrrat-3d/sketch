@@ -806,7 +806,18 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 		for i, e := range closedEnts {
 			srcOf[e] = len(openEnts) + i
 		}
-		s.containmentFor(arr, profiles, srcOf)
+		// Only stated limits are charged, so that a budget without them sees the
+		// same charges with and without loops.
+		var gate func(work, records, bytes uint64) error
+		switch {
+		case limits != nil:
+			gate = charge
+		case charge != nil:
+			gate = func(uint64, uint64, uint64) error { return ctx.Err() }
+		}
+		if err := s.containmentFor(arr, profiles, srcOf, gate); err != nil {
+			return sketchArrangement{}, err
+		}
 	}
 	if charge != nil {
 		if err := ctx.Err(); err != nil {

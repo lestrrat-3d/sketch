@@ -709,10 +709,14 @@ A dense scene (many mutually overlapping long segments, each with a large active
 set through most of the sweep) stays close to the same cost as the exhaustive scan;
 the win is for sparse curve-heavy scenes, where the active set stays small.
 
-A call with a budget charges a record and 256 bytes per pair while the sweep counts
-them, in batches of 256, so it stops at its limit before the list is allocated. A
-`ProfileBudget` that implements `ProfileLimiter` replaces the default work, record and
-byte limits of `ProfilesContext`, including the arranger's own (`geom.WithBoundedLimits`).
+A call with a budget stops at more than `maxArrangementRecords` pairs and charges their
+bytes and work before the list is allocated. A `ProfileBudget` that implements
+`ProfileLimiter` replaces the default work, record and byte limits of `ProfilesContext`,
+including the arranger's own (`geom.WithBoundedLimits`). Under such limits a record and
+256 bytes are charged per pair while the sweep counts them, in batches of 256, the pairs
+are listed before `analyticPrepass` (except in a scene of circles only), and loop
+containment is charged per loop and per profile. NEVER change what a budget without
+`ProfileLimiter` is charged.
 `Regions` takes none and returns no error, so `Sketch.Profiles`, `Chains` and
 `Verify` accept any number of pairs. Their time and memory can then grow with the
 square of the number of segments. Use `ProfilesContext` where the scene's size must be

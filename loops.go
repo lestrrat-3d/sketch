@@ -400,18 +400,28 @@ func loopClosed(ents []Entity) bool {
 
 // containmentFor computes the verdicts of every live loop against the arrangement's
 // regions. srcOf maps an entity to its source index in the arrangement.
-func (s *Sketch) containmentFor(arr *geom.Arrangement, profiles []*Profile, srcOf map[Entity]int) {
+//
+// gate, when not nil, is called before the work of each loop and of each profile
+// with what that step costs: one walk of the face graph per loop, and one verdict
+// per profile and loop. Its error stops the computation and is returned.
+func (s *Sketch) containmentFor(arr *geom.Arrangement, profiles []*Profile, srcOf map[Entity]int,
+	gate func(work, records, bytes uint64) error) error {
 	loops := slices.Clone(s.loops)
 	if len(loops) == 0 || arr.FaceGraph == nil {
-		return
+		return nil
 	}
 	type prepared struct {
 		reason ContainmentReason
 	}
 	prep := make([]prepared, len(loops))
-	var judged [][]geom.LoopElement
-	var judgedAt []int
+	walkOf := map[int]geom.LoopWalk{}
+	walkCost := uint64(len(arr.FaceGraph.Edges) + len(arr.FaceGraph.Faces))
 	for k, l := range loops {
+		if gate != nil {
+			if err := gate(walkCost+uint64(len(l.elems)), 0, 0); err != nil {
+				return err
+			}
+		}
 		ok := true
 		hasSpan := false
 		var elems []geom.LoopElement
@@ -435,16 +445,16 @@ func (s *Sketch) containmentFor(arr *geom.Arrangement, profiles []*Profile, srcO
 			prep[k].reason, ok = ReasonGap, false
 		}
 		if ok {
-			judged = append(judged, elems)
-			judgedAt = append(judgedAt, k)
+			walkOf[k] = arr.FaceGraph.WalkLoopElements([][]geom.LoopElement{elems})[0]
 		}
 	}
-	walks := arr.FaceGraph.WalkLoopElements(judged)
-	walkOf := map[int]geom.LoopWalk{}
-	for i, k := range judgedAt {
-		walkOf[k] = walks[i]
-	}
 	for fi, p := range profiles {
+		if gate != nil {
+			n := uint64(len(loops))
+			if err := gate(n, n, n*64); err != nil {
+				return err
+			}
+		}
 		p.containment = make(map[*Loop]Containment, len(loops))
 		for k, l := range loops {
 			var c Containment
@@ -465,6 +475,7 @@ func (s *Sketch) containmentFor(arr *geom.Arrangement, profiles []*Profile, srcO
 			p.containment[l] = c
 		}
 	}
+	return nil
 }
 
 func walkDefectReason(d geom.LoopDefect, degenerate bool) ContainmentReason {

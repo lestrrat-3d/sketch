@@ -54,6 +54,10 @@ func (b *arrangeBudget) limits() (uint64, uint64, uint64) {
 
 type arrangeAbort struct{ err error }
 
+// statedLimits reports whether the call runs under limits stated by
+// WithBoundedLimits.
+func (b *arrangeBudget) statedLimits() bool { return b != nil && b.customLimits }
+
 func (b *arrangeBudget) step(n uint64) {
 	if b == nil {
 		return
