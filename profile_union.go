@@ -2,6 +2,7 @@ package sketch
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -17,15 +18,23 @@ import (
 // and authenticate it against the same sketch revision. Its boundary edges
 // retain their original entities and exactness; this method never upgrades a
 // sampled trim to an exact one.
+//
+// Each call arranges the sketch. A caller that also reads the regions can take both
+// from one [ProfileSet].
 func (s *Sketch) UnionProfiles(indices ...int) (*Profile, error) {
 	if len(indices) < 2 {
-		return nil, fmt.Errorf("sketch: a profile union needs at least two regions")
+		return nil, errUnionTooFew
 	}
 	profiles := s.Profiles()
 	return s.unionProfileCells(profiles, indices...)
 }
 
+var errUnionTooFew = errors.New("sketch: a profile union needs at least two regions")
+
 func (s *Sketch) unionProfileCells(profiles []*Profile, indices ...int) (*Profile, error) {
+	if len(indices) < 2 {
+		return nil, errUnionTooFew
+	}
 	return s.unionProfileCellsChecked(profiles, nil, indices...)
 }
 

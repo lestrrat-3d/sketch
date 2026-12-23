@@ -395,6 +395,12 @@ func cloneSnapshotProfile(m *profileSnapshotMeter, p *Profile) (*Profile, error)
 	if err := chargeSnapshotProfile(m, p); err != nil {
 		return nil, err
 	}
+	return cloneProfile(p), nil
+}
+
+// cloneProfile copies p and every slice a caller can reach through it, keeping nil
+// slices nil. The copy's edges name the copy as the owner of their walks.
+func cloneProfile(p *Profile) *Profile {
 	out := *p
 	out.Entities = cloneSnapshotSlice(p.Entities)
 	out.unionRegionIndices = cloneSnapshotSlice(p.unionRegionIndices)
@@ -417,7 +423,7 @@ func cloneSnapshotProfile(m *profileSnapshotMeter, p *Profile) (*Profile, error)
 			out.Holes[i] = cloneEdges(h, i)
 		}
 	}
-	return &out, nil
+	return &out
 }
 
 // cloneSnapshotSlice preserves nil slices and allocates exactly the charged slots.
