@@ -26,38 +26,9 @@ func (e BoundaryEdge) matchesSnapshot() bool {
 // from one Profiles or Chains arrangement and one unmerged analytic crossing.
 // The returned point is solved from the lines' endpoint float bits, not from
 // the arrangement's rounded parameters or sampled polyline node.
-//
-// Each call reads [Sketch.Revision], which scans the whole sketch. Use
-// [Sketch.CertifyLineLineJunctions] to certify many corners.
 func (s *Sketch) CertifyLineLineJunction(left, right BoundaryEdge) ([2]float64, bool) {
-	if s == nil {
-		return [2]float64{}, false
-	}
-	return s.certifyLineLineJunction(left, right, s.Revision())
-}
-
-// CertifyLineLineJunctions applies [Sketch.CertifyLineLineJunction] to each
-// (left, right) pair and reads [Sketch.Revision] once for all of them. The two
-// returned slices have one element per pair: element i of the second reports
-// whether pair i was certified, and element i of the first is its crossing, or
-// the zero point. The sketch must not be changed during the call.
-func (s *Sketch) CertifyLineLineJunctions(pairs [][2]BoundaryEdge) ([][2]float64, []bool) {
-	points := make([][2]float64, len(pairs))
-	certified := make([]bool, len(pairs))
-	if s == nil {
-		return points, certified
-	}
-	revision := s.Revision()
-	for i := range pairs {
-		points[i], certified[i] = s.certifyLineLineJunction(pairs[i][0], pairs[i][1], revision)
-	}
-	return points, certified
-}
-
-// certifyLineLineJunction certifies one pair against the current revision of s.
-func (s *Sketch) certifyLineLineJunction(left, right BoundaryEdge, revision uint64) ([2]float64, bool) {
-	if left.sketch != s || right.sketch != s ||
-		left.revision != right.revision || left.revision != revision ||
+	if s == nil || left.sketch != s || right.sketch != s ||
+		left.revision != right.revision || left.revision != s.Revision() ||
 		left.crossEnd == nil || left.crossEnd != right.crossStart ||
 		!left.matchesSnapshot() || !right.matchesSnapshot() ||
 		!left.TExact || !right.TExact ||

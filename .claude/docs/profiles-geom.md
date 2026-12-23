@@ -125,9 +125,6 @@ coordinates cannot be represented in binary64. The method solves the intersectio
 endpoint float bits; `TExact` alone only certifies the reported parameter
 against the emitted polyline endpoint.
 
-`CertifyLineLineJunctions(pairs)` gives the same verdict per pair and reads
-`Revision()` once. Use it for many corners of one unchanged sketch.
-
 ### Certified line-circle junctions
 
 Use `s.CertifyLineCircleJunction(ctx, left, right)` only for the walked end
