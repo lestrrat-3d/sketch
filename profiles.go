@@ -3,6 +3,7 @@ package sketch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 
 	"github.com/lestrrat-3d/sketch/geom"
@@ -17,8 +18,20 @@ type ProfileBudget interface {
 	Charge(work, records, bytes uint64) error
 }
 
+// ProfileLimiter is an optional interface of a [ProfileBudget] that states the
+// total work, records and bytes one [Sketch.ProfilesContext] call may charge, in
+// place of the default 2^22 work, 2^16 records and 2^26 bytes. ProfilesContext
+// reads the limits once, before its first charge; zero allows nothing. Every
+// charge still goes to Charge, which may refuse earlier. The limits do not
+// change which regions a successful call returns.
+type ProfileLimiter interface {
+	ProfileLimits() (work, records, bytes uint64)
+}
+
+type profileLimits struct{ work, records, bytes uint64 }
+
 // ErrProfileBudgetExceeded reports that profile arrangement exceeded its
-// finite internal work, record, or memory allowance.
+// finite work, record, or memory allowance.
 var ErrProfileBudgetExceeded = errors.New("sketch: profile arrangement budget exceeded")
 
 const (
@@ -305,17 +318,28 @@ func (s *Sketch) Profiles() []*Profile {
 // ProfilesContext builds profiles with cancellation and shared accounting.
 // The sketch, context, and budget MUST NOT be nil. A refusal or cancellation
 // returns no profiles.
+//
+// A successful call returns the regions [Sketch.Profiles] returns, in the same
+// order and with the same parameters. The default limits suit small scenes; a
+// budget that implements [ProfileLimiter] states its own, and its refusals by
+// those limits match [ErrProfileBudgetExceeded].
 func (s *Sketch) ProfilesContext(ctx context.Context, budget ProfileBudget) ([]*Profile, error) {
 	if s == nil || ctx == nil || budget == nil {
 		return nil, ErrProfileBudgetExceeded
+	}
+	limits := profileLimits{maxBoundedSketchWork, maxBoundedSketchRecords, maxBoundedSketchBytes}
+	var custom *profileLimits
+	if l, ok := budget.(ProfileLimiter); ok {
+		limits.work, limits.records, limits.bytes = l.ProfileLimits()
+		custom = &limits
 	}
 	usedWork, usedRecords, usedBytes := uint64(0), uint64(0), uint64(0)
 	charge := func(work, records, bytes uint64) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if work > maxBoundedSketchWork-usedWork || records > maxBoundedSketchRecords-usedRecords ||
-			bytes > maxBoundedSketchBytes-usedBytes {
+		if work > limits.work-usedWork || records > limits.records-usedRecords ||
+			bytes > limits.bytes-usedBytes {
 			return ErrProfileBudgetExceeded
 		}
 		if err := budget.Charge(work, records, bytes); err != nil {
@@ -351,8 +375,11 @@ func (s *Sketch) ProfilesContext(ctx context.Context, budget ProfileBudget) ([]*
 	if err := charge(0, inputRecords, inputBytes); err != nil {
 		return nil, err
 	}
-	result, err := s.buildProfilesAccounted(ctx, charge)
+	result, err := s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, custom)
 	if err != nil {
+		if custom != nil && errors.Is(err, geom.ErrArrangementLimit) {
+			return nil, fmt.Errorf("%w: %w", ErrProfileBudgetExceeded, err)
+		}
 		return nil, err
 	}
 	return result.profiles, nil
@@ -446,12 +473,17 @@ func (s *Sketch) buildProfilesWith(ctx context.Context, charge func(uint64) erro
 
 func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	charge func(work, records, bytes uint64) error) (sketchArrangement, error) {
-	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false)
+	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, nil)
 }
 
 func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
-	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool) (sketchArrangement, error) {
+	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool,
+	limits *profileLimits) (sketchArrangement, error) {
 	var used uint64
+	takeLimit := uint64(1 << 16)
+	if limits != nil {
+		takeLimit = limits.work
+	}
 	take := func(n uint64) error {
 		if charge == nil {
 			return nil
@@ -459,7 +491,7 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if n > 1<<16-used {
+		if n > takeLimit-used {
 			return geom.ErrUnsupportedLineScene
 		}
 		for n > 0 {
@@ -594,6 +626,9 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 		var opts []geom.Option
 		if len(s.loops) > 0 {
 			opts = append(opts, geom.WithFaceGraph())
+		}
+		if limits != nil {
+			opts = append(opts, geom.WithBoundedLimits(limits.work, limits.records, limits.bytes))
 		}
 		var err error
 		if snapshot {

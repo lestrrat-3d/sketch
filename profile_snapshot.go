@@ -39,7 +39,7 @@ func (s *Sketch) ProfileSnapshotContext(ctx context.Context, budget ProfileBudge
 	if err := m.charge(geometryRecords, geometryRecords, geometryRecords*256); err != nil {
 		return nil, err
 	}
-	result, err := frozen.buildProfilesAccountedSnapshot(ctx, m.charge, m.reserveCapture, true)
+	result, err := frozen.buildProfilesAccountedSnapshot(ctx, m.charge, m.reserveCapture, true, nil)
 	if err != nil {
 		return nil, err
 	}

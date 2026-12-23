@@ -58,7 +58,9 @@ func Regions(curves []Curve, closed []ClosedCurve, opts ...Option) *Arrangement 
 // RegionsBounded builds an arrangement while charging work, records, and
 // estimated allocation bytes before each unit begins. The shared caller budget
 // must be safe for all concurrent calls that use it. A refusal returns no
-// arrangement and preserves the callback's error.
+// arrangement and preserves the callback's error. The arrangement also stops
+// with ErrArrangementLimit at its own total work, record and byte limits; use
+// [WithBoundedLimits] to state other ones.
 func RegionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	charge func(work, records, bytes uint64) error, opts ...Option) (*Arrangement, error) {
 	return regionsBounded(ctx, curves, closed, charge, false, opts...)
@@ -106,6 +108,10 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	cfg := arrangeConfig{}
+	for _, o := range opts {
+		o(&cfg)
+	}
 	budget := &arrangeBudget{
 		contextErr: ctx.Err,
 		charge: func(n uint64) error {
@@ -115,6 +121,10 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 			return charge(0, records, bytes)
 		},
 		limitErr: ErrArrangementLimit,
+	}
+	if l := cfg.limits; l != nil {
+		budget.workLimit, budget.recordLimit, budget.byteLimit = l.work, l.records, l.bytes
+		budget.customLimits = true
 	}
 	if snapshot {
 		budget.workLimit, budget.recordLimit, budget.byteLimit = 1<<25, 1<<18, 1<<26
@@ -161,10 +171,6 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-	}
-	cfg := arrangeConfig{}
-	for _, o := range opts {
-		o(&cfg)
 	}
 	var arr *Arrangement
 	var err error
@@ -253,6 +259,19 @@ type arrangeConfig struct {
 	vertexMerge float64 // 0 => derived from the scene scale
 	segsPerTurn int     // 0 => adaptive from the scene scale
 	faceGraph   bool    // publish Arrangement.FaceGraph
+	limits      *boundedLimits
+}
+
+type boundedLimits struct{ work, records, bytes uint64 }
+
+// WithBoundedLimits replaces the total work, record and byte limits of
+// [RegionsBounded]. Each value is the most that call may charge; zero allows
+// nothing. The limits do not change which regions a successful call returns.
+// [Regions] has no limits and ignores this option.
+func WithBoundedLimits(work, records, bytes uint64) Option {
+	return func(c *arrangeConfig) {
+		c.limits = &boundedLimits{work: work, records: records, bytes: bytes}
+	}
 }
 
 // WithVertexMerge overrides the distance below which two arrangement points are

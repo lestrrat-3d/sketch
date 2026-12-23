@@ -1,6 +1,9 @@
 package geom
 
-import "errors"
+import (
+	"errors"
+	"math"
+)
 
 // ErrUnsupportedLineScene reports that a bounded line arrangement cannot
 // account for the supplied scene. It never denotes an exhausted work budget.
@@ -24,6 +27,9 @@ type arrangeBudget struct {
 	bytes                             uint64
 	workLimit, recordLimit, byteLimit uint64
 	snapshotClass                     bool
+	// customLimits marks limits stated by WithBoundedLimits, where a zero
+	// limit allows nothing rather than selecting the default.
+	customLimits bool
 }
 
 const maxArrangementWork = 1 << 22
@@ -40,7 +46,7 @@ func (b *arrangeBudget) snapshotOnly() *arrangeBudget {
 }
 
 func (b *arrangeBudget) limits() (uint64, uint64, uint64) {
-	if b.workLimit == 0 {
+	if b.workLimit == 0 && !b.customLimits {
 		return maxArrangementWork, maxArrangementRecords, maxArrangementBytes
 	}
 	return b.workLimit, b.recordLimit, b.byteLimit
@@ -143,15 +149,22 @@ func (b *arrangeBudget) reserve(n uint64) {
 	}
 }
 
+// reservePairs charges the records and bytes of n listed candidate pairs. The
+// work of listing them is charged separately.
+func (b *arrangeBudget) reservePairs(n uint64) {
+	b.reserveRecords(n)
+	b.reserveBytes(n * 256)
+}
+
 // reserveSort charges a conservative bound before a comparator that cannot
-// return an error. All bounded line-scene sort inputs are records derived from
-// at most 64 lines; the separate size guard avoids integer overflow here.
+// return an error. The size guards keep n*n inside uint64, including under a
+// record limit stated by the caller.
 func (b *arrangeBudget) reserveSort(n int) {
 	if b == nil || n < 2 {
 		return
 	}
 	_, records, _ := b.limits()
-	if uint64(n) > records {
+	if uint64(n) > records || uint64(n) > math.MaxUint32 {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
 	if b.snapshotClass {

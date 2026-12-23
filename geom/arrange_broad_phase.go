@@ -163,8 +163,8 @@ func boxesOverlap(a, b segBox) bool {
 // splitFragments dedups near-equal cut parameters keeping the first, and
 // sort.Slice is unstable.
 //
-// A call with a budget stops when the scene has more than maxArrangementRecords
-// pairs. A call without one has no such limit, and no way to report it: the memory
+// A call with a budget charges each batch of pairs as the sweep counts them, so
+// it stops at its record or byte limit before the list is allocated. A call without one has no such limit, and no way to report it: the memory
 // for the pairs then grows with their number, at worst with the square of the
 // number of segments.
 func (a *arranger) candidatePairs() [][]int {
@@ -193,22 +193,28 @@ func (a *arranger) candidatePairs() [][]int {
 	// for 2^64 visits.
 	counts := make([]uint64, a.budget.preflight(n))
 	active := make([]int, 0, a.budget.preflight(n))
+	pending := uint64(0)
 	active = a.forEachCandidatePair(boxes, order, active, func(lo, _ int) {
 		counts[lo]++
+		if a.budget == nil {
+			return
+		}
+		pending++
+		if pending == 256 {
+			a.budget.reservePairs(pending)
+			pending = 0
+		}
 	})
+	if a.budget != nil {
+		a.budget.reservePairs(pending)
+	}
 	total := uint64(0)
 	for i := range counts {
 		a.budget.step(1)
-		count := counts[i]
-		if a.budget != nil && count > maxArrangementRecords-total {
-			panic(arrangeAbort{a.budget.limitError()})
-		}
-		total += count
+		total += counts[i]
 		counts[i] = total
 	}
-	if a.budget != nil {
-		a.budget.preflight(int(total)) // at most maxArrangementRecords
-	}
+	a.budget.reserve(total) // its records and bytes are already charged
 	// total is not narrowed to int here: where int has 32 bits, a length that does
 	// not fit must fail in make and not wrap.
 	pairs := make([]int, total)
