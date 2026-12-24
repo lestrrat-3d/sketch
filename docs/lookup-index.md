@@ -98,6 +98,7 @@ It omits tests, examples, internal commands and tooling.
 | `geom/arrange_budget.go` | ErrUnsupportedLineScene, ErrArrangementLimit |
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing, LineArcCrossing, LineArcCrossing.SourceIndices, LineArcCrossing.Point, LineArcCrossing.Branch, LineArcCrossing.SourceCount, LineArcCrossing.SourceBound |
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing.SourceIndices, LineCircleCrossing.Point, LineCircleCrossing.Branch, LineCircleCrossing.SourceCount, LineCircleCrossing.SourceBound |
+| `geom/arrange_clone.go` | Arrangement.Clone |
 | `geom/arrange_line_crossing.go` | LineLineCrossing, LineLineCrossing.SourceIndices, LineLineCrossing.Point |
 | `geom/closed_spline.go` | ClosedSpline, ErrTooFewClosedControlPoints, NewClosedSpline, ClosedSpline.Eval, ClosedSpline.Polyline, EvalPeriodicCubicBSpline, EvalPeriodicCubicBSplineDeriv, SamplePeriodicCubicBSpline |
 | `geom/doc.go` | Package geom holds context-agnostic 2D geometry: plain [Point], [Line], [Circle] and [Arc] definitions with no notion of a sketch, solver or constraints. |

@@ -326,6 +326,12 @@ type BoundaryEdge struct {
 // attributed to — an unusable input dropped before it reached the arrangement, such
 // as a zero-radius circle — invalidates EVERY region detected, since what it would
 // have subdivided is unknown.
+//
+// Every call returns new profiles that share no memory with an earlier result, so a
+// caller may change what it receives. The sketch keeps the last arrangement it built,
+// and a call on unchanged geometry reads its regions from that instead of arranging
+// the curves again; the result is the same either way. Calls may run at the same time
+// as each other, but not while the sketch is being changed.
 func (s *Sketch) Profiles() []*Profile {
 	return s.buildProfiles().profiles
 }
@@ -637,11 +643,7 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 
 	var arr *geom.Arrangement
 	if charge == nil {
-		if len(s.loops) > 0 {
-			arr = geom.Regions(curves, closed, geom.WithFaceGraph())
-		} else {
-			arr = geom.Regions(curves, closed)
-		}
+		arr = s.arrange(curves, closed, len(s.loops) > 0)
 	} else {
 		var opts []geom.Option
 		if len(s.loops) > 0 {

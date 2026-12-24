@@ -58,6 +58,12 @@ type Sketch struct {
 	entUIDs            map[Entity]uint64 // entity -> its instance identity (see addEntity); in-memory only, never serialized
 	nextEntID          uint64            // monotonically increasing uid source; never rewound, never reused
 	snapshotGeneration uint64            // saturating generation for reference refresh and in-place loading
+
+	// kept holds the last uncharged arrangement and the exact input it came from (see
+	// profiles_reuse.go). It never changes a result, so reading profiles is still a
+	// read of the sketch that is safe to run concurrently. It is set when the sketch is
+	// made and never reassigned by a read; nil keeps nothing.
+	kept *arrangementKeeper
 }
 
 // addEntity commits a freshly built entity: it stamps the entity with a stable
@@ -97,13 +103,13 @@ func (s *Sketch) addEntity(e Entity) {
 // [World.CreateSketch] on a plane from [World.XY]/[World.XZ]/[World.YZ] (or a
 // created plane).
 func newSketch(plane *Plane) *Sketch {
-	s := &Sketch{sys: units.Metric(), pl: plane}
+	s := &Sketch{sys: units.Metric(), pl: plane, kept: new(arrangementKeeper)}
 	s.initOrigin()
 	return s
 }
 
 func newBoundedSketch(plane *Plane) *Sketch {
-	s := &Sketch{sys: units.Metric(), pl: plane, vars: make([]float64, 0, 2), fixed: make([]bool, 0, 2)}
+	s := &Sketch{sys: units.Metric(), pl: plane, kept: new(arrangementKeeper), vars: make([]float64, 0, 2), fixed: make([]bool, 0, 2)}
 	s.initOrigin()
 	return s
 }

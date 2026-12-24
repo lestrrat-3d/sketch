@@ -13,6 +13,7 @@ Detail moved out of CLAUDE.md. Read before touching `Sketch.Profiles`, `Boundary
 | Why does a scene with a fit spline keep (or lose) exact bounds? | The pair ledger |
 | Which declared loops contain a region? | Loop containment |
 | When is a profile invalid or stale? | `Valid` is per-region / A profile is a snapshot |
+| Does a second `Profiles()` call arrange again? | The kept arrangement |
 | How are adjacent profile regions joined? | `Sketch.UnionProfiles` |
 | How are regions read and joined from one arrangement? | `Sketch.ProfileSet` |
 | How can a consumer bound a curved profile union and authentication? | `docs/bounded-profile-snapshot-design.md` (proposed) |
@@ -79,6 +80,23 @@ pointer identity can never prove provenance) and the `Revision()` it was built
 at, and `Profile.IsStale()` says the sketch has moved under it. A consumer that
 turns a profile into a solid MUST check — extruding a stale profile silently
 builds the old shape with no error anywhere.
+
+### The kept arrangement (`profiles_reuse.go`)
+
+`Profiles`, `Chains`, `UnionProfiles` and `Verify` reuse the sketch's last arrangement (`Sketch.kept`) while the
+input to `geom.Regions` is unchanged. Rules:
+
+- The key is the whole input as words (`arrangementInput`): curve kinds and order, float bits, `*geom.Point` sharing,
+  the face-graph flag. NEVER key on `Revision` alone; it is a 64-bit hash.
+- Adding a curve type, or a `geom.Option` to this path → add it to `arrangementInput`. An unknown curve type is
+  never kept.
+- Only the arrangement is kept, NEVER a `Profile` or `Chain`. Entities, revision, containment verdicts and chain name
+  order are read from the live sketch on every call.
+- Each call gets `Arrangement.Clone()`, with new crossing tokens. The junction certificates compare token pointers to
+  prove two edges came from one call → sharing tokens would accept edges from two calls.
+- Charged calls (`ProfilesContext`, `ProfilesLinesBounded`, `ProfileSnapshotContext`) never read or store it, so their
+  charges do not depend on earlier calls.
+- The stored value is written once, before the atomic store. Concurrent reads stay race-free.
 
 ### `Sketch.UnionProfiles`
 
