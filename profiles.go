@@ -28,6 +28,21 @@ type ProfileLimiter interface {
 	ProfileLimits() (work, records, bytes uint64)
 }
 
+// ProfileBatcher is an optional interface of a [ProfileBudget] that lets
+// [Sketch.ProfilesContext] combine work charges, so that it calls Charge less often.
+// BatchProfileCharges should return true only for a budget that enforces plain
+// totals: Charge adds up what it is given and refuses once a total would pass its
+// limit, whatever the size or order of the charges. ProfilesContext reads it once.
+//
+// Without it, no work charge of the arrangement covers more than 256 units, and
+// entries that are scanned one at a time are charged one at a time. With it, a charge
+// may cover any amount of work, and the totals of a successful call stay the same.
+// When more than one limit is too low, it may change which of them is reported.
+// See [geom.WithBatchedCharges].
+type ProfileBatcher interface {
+	BatchProfileCharges() bool
+}
+
 type profileLimits struct{ work, records, bytes uint64 }
 
 // ErrProfileBudgetExceeded reports that profile arrangement exceeded its
@@ -322,7 +337,8 @@ func (s *Sketch) Profiles() []*Profile {
 // A successful call returns the regions [Sketch.Profiles] returns, in the same
 // order and with the same parameters. The default limits suit small scenes; a
 // budget that implements [ProfileLimiter] states its own, and its refusals by
-// those limits match [ErrProfileBudgetExceeded].
+// those limits match [ErrProfileBudgetExceeded]. A budget that implements
+// [ProfileBatcher] may ask for fewer, larger charges.
 func (s *Sketch) ProfilesContext(ctx context.Context, budget ProfileBudget) ([]*Profile, error) {
 	if s == nil || ctx == nil || budget == nil {
 		return nil, ErrProfileBudgetExceeded
@@ -332,6 +348,10 @@ func (s *Sketch) ProfilesContext(ctx context.Context, budget ProfileBudget) ([]*
 	if l, ok := budget.(ProfileLimiter); ok {
 		limits.work, limits.records, limits.bytes = l.ProfileLimits()
 		custom = &limits
+	}
+	batched := false
+	if b, ok := budget.(ProfileBatcher); ok {
+		batched = b.BatchProfileCharges()
 	}
 	usedWork, usedRecords, usedBytes := uint64(0), uint64(0), uint64(0)
 	charge := func(work, records, bytes uint64) error {
@@ -375,7 +395,7 @@ func (s *Sketch) ProfilesContext(ctx context.Context, budget ProfileBudget) ([]*
 	if err := charge(0, inputRecords, inputBytes); err != nil {
 		return nil, err
 	}
-	result, err := s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, custom)
+	result, err := s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, custom, batched)
 	if err != nil {
 		if custom != nil && errors.Is(err, geom.ErrArrangementLimit) {
 			return nil, fmt.Errorf("%w: %w", ErrProfileBudgetExceeded, err)
@@ -473,12 +493,12 @@ func (s *Sketch) buildProfilesWith(ctx context.Context, charge func(uint64) erro
 
 func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	charge func(work, records, bytes uint64) error) (sketchArrangement, error) {
-	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, nil)
+	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, nil, false)
 }
 
 func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool,
-	limits *profileLimits) (sketchArrangement, error) {
+	limits *profileLimits, batched bool) (sketchArrangement, error) {
 	var used uint64
 	takeLimit := uint64(1 << 16)
 	if limits != nil {
@@ -629,6 +649,9 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 		}
 		if limits != nil {
 			opts = append(opts, geom.WithBoundedLimits(limits.work, limits.records, limits.bytes))
+		}
+		if batched {
+			opts = append(opts, geom.WithBatchedCharges())
 		}
 		var err error
 		if snapshot {

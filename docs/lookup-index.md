@@ -60,8 +60,8 @@ It omits tests, examples, internal commands and tooling.
 | `profile_snapshot.go` | ProfileSnapshot, Sketch.ProfileSnapshotContext, ProfileSnapshot.Profiles, ProfileSnapshot.Union, ProfileSnapshot.Authenticate |
 | `profile_snapshot_scene.go` | ErrSnapshotScene, ErrSnapshotStale, ErrSnapshotProfile |
 | `profile_union.go` | Sketch.UnionProfiles |
-| `profiles.go` | ProfileBudget, ProfileLimiter, ErrProfileBudgetExceeded, Profile, Profile.UnionRegionIndices, Profile.Sketch, Profile.Revision, Profile.IsStale, BoundaryEdge, Sketch.Profiles, Sketch.ProfilesContext |
-| `profiles.go` | Sketch.ProfilesLinesBounded |
+| `profiles.go` | ProfileBudget, ProfileLimiter, ProfileBatcher, ErrProfileBudgetExceeded, Profile, Profile.UnionRegionIndices, Profile.Sketch, Profile.Revision, Profile.IsStale, BoundaryEdge, Sketch.Profiles |
+| `profiles.go` | Sketch.ProfilesContext, Sketch.ProfilesLinesBounded |
 | `profiles_bounded.go` | ProfilesTwoLineCapsBounded, ProfilesTwoRectangleCapsBounded |
 | `reference.go` | ErrNotReference, ErrForeignPoint, Sketch.CreateReferencePoint, Sketch.CreateReferenceLine, Sketch.CreateReferenceArc, Sketch.CreateReferenceCircle, Sketch.RefreshReference |
 | `reference.go` | Sketch.RefreshReferenceCircle, Sketch.MarkStale |
@@ -94,7 +94,7 @@ It omits tests, examples, internal commands and tooling.
 | `verify.go` | VerificationReport.Check, VerificationReport.Trustworthy, VerificationReport.Analysed, VerificationReport.ProfilesAnalysed, VerifyOption, WithoutConditioning, WithoutProfiles, WithProbe, Sketch.Verify |
 | `world.go` | World, NewWorld, World.Params, World.XY, World.XZ, World.YZ, World.Planes, World.Sketches, World.CreatePlaneFromFrame, World.CreatePlaneFromPoints, World.CreateOffsetPlane, World.CreateSketch |
 | `world.go` | World.BindOffsetPlane, World.UnbindOffsetPlane, World.ApplyParameters, WorldVerificationReport, WorldVerificationReport.Trustworthy, World.Verify, World.RemovePlane |
-| `geom/arrange.go` | Regions, RegionsBounded, RegionsBoundedSnapshot, RegionsLinesBounded, Option, WithBoundedLimits, WithVertexMerge, WithSegmentsPerTurn |
+| `geom/arrange.go` | Regions, RegionsBounded, RegionsBoundedSnapshot, RegionsLinesBounded, Option, WithBoundedLimits, WithBatchedCharges, WithVertexMerge, WithSegmentsPerTurn |
 | `geom/arrange_budget.go` | ErrUnsupportedLineScene, ErrArrangementLimit |
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing, LineArcCrossing, LineArcCrossing.SourceIndices, LineArcCrossing.Point, LineArcCrossing.Branch, LineArcCrossing.SourceCount, LineArcCrossing.SourceBound |
 | `geom/arrange_circle_crossing.go` | LineCircleCrossing.SourceIndices, LineCircleCrossing.Point, LineCircleCrossing.Branch, LineCircleCrossing.SourceCount, LineCircleCrossing.SourceBound |

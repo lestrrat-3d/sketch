@@ -715,8 +715,26 @@ bytes and work before the list is allocated. A `ProfileBudget` that implements
 including the arranger's own (`geom.WithBoundedLimits`). Under such limits a record and
 256 bytes are charged per pair while the sweep counts them, in batches of 256, the pairs
 are listed before `analyticPrepass` (except in a scene of circles only), and loop
-containment is charged per loop and per profile. NEVER change what a budget without
-`ProfileLimiter` is charged.
+containment is charged per loop and per profile.
+
+Batched charges are opt-in: `geom.WithBatchedCharges`, or a `ProfileBudget` whose
+`ProfileBatcher` answers true. Only a budget that enforces plain totals may opt in.
+- Without the opt-in, NEVER change the order or size of any charge, or the work done between
+  two charges. A caller's budget may refuse a charge by its size or by what came before it.
+  A row that one box test rules out is still charged one unit for each entry (`stepEach`).
+- With the opt-in, loops of fixed-cost entries charge up to 256 entries (`chargedBatch`)
+  before reading them: the sweep's two loops over the active list, and each row that
+  `sampledCrossingsExplained` or `polylinesMeetOnlyAtSharedVertices` rules out with one test
+  against the other curve's box. Each batch checks for cancellation once. `reserve` makes one
+  charge of any size, because it reads nothing. `dropPassed` charges the entries a batch
+  keeps after reading the batch, so it can read up to 256 entries before a record limit
+  stops it.
+- The totals of a successful call MUST be equal in both modes. When more than one limit is too
+  low, the opt-in may change which of them is reported.
+
+`geom/arrange_charged_batch_internal_test.go` compares both modes with entry-by-entry
+references.
+
 `Regions` takes none and returns no error, so `Sketch.Profiles`, `Chains` and
 `Verify` accept any number of pairs. Their time and memory can then grow with the
 square of the number of segments. Use `ProfilesContext` where the scene's size must be
