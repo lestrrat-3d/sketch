@@ -94,6 +94,8 @@ input to `geom.Regions` is unchanged. Rules:
   order are read from the live sketch on every call.
 - Each call gets `Arrangement.Clone()`, with new crossing tokens. The junction certificates compare token pointers to
   prove two edges came from one call → sharing tokens would accept edges from two calls.
+- `Clone` copies each edge's polyline on its own. NEVER pool polylines across a scene: one held `Profile` would keep
+  the whole scene's samples alive (`TestProfilesHeldRegionRetainsOnlyItself`).
 - Charged calls (`ProfilesContext`, `ProfilesLinesBounded`, `ProfileSnapshotContext`) never read or store it, so their
   charges do not depend on earlier calls.
 - The stored value is written once, before the atomic store. Concurrent reads stay race-free.

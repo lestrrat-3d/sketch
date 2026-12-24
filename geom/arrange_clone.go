@@ -13,22 +13,7 @@ func (a *Arrangement) Clone() *Arrangement {
 	if a == nil {
 		return nil
 	}
-	points := 0
-	count := func(edges []BoundaryEdge) {
-		for i := range edges {
-			points += len(edges[i].Polyline)
-		}
-	}
-	for _, r := range a.Regions {
-		count(r.Outer)
-		for _, hole := range r.Holes {
-			count(hole)
-		}
-	}
-	for _, c := range a.Chains {
-		count(c.Edges)
-	}
-	cl := arrangementCloner{points: make([][2]float64, 0, points)}
+	var cl arrangementCloner
 
 	out := *a
 	out.SelfIntersections = slices.Clone(a.SelfIntersections)
@@ -59,10 +44,8 @@ func (a *Arrangement) Clone() *Arrangement {
 	return &out
 }
 
-// arrangementCloner holds what one Clone call shares between edges: the storage of
-// every copied polyline, and the copy made of each crossing token.
+// arrangementCloner holds the copy one Clone call made of each crossing token.
 type arrangementCloner struct {
-	points  [][2]float64
 	lines   map[*LineLineCrossing]*LineLineCrossing
 	circles map[*LineCircleCrossing]*LineCircleCrossing
 }
@@ -71,13 +54,9 @@ func (cl *arrangementCloner) edges(src []BoundaryEdge) []BoundaryEdge {
 	out := slices.Clone(src)
 	for i := range out {
 		e := &out[i]
-		if e.Polyline != nil {
-			// The capacity ends with the polyline, so an append to one never
-			// writes into the next.
-			at := len(cl.points)
-			cl.points = append(cl.points, e.Polyline...)
-			e.Polyline = cl.points[at:len(cl.points):len(cl.points)]
-		}
+		// Each edge owns its storage. A block shared by the scene would stay alive,
+		// whole, for as long as a caller holds any one region.
+		e.Polyline = slices.Clone(e.Polyline)
 		e.crossStart, e.crossEnd = cl.line(e.crossStart), cl.line(e.crossEnd)
 		e.circleStart, e.circleEnd = cl.circle(e.circleStart), cl.circle(e.circleEnd)
 	}
