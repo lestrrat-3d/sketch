@@ -75,6 +75,12 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 	if n > 256 {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
+	b.spend(n)
+}
+
+// spend checks n units of work against the limit, charges them in one call and
+// adds them to the total.
+func (b *arrangeBudget) spend(n uint64) {
 	workLimit, _, _ := b.limits()
 	if n > workLimit-b.spent {
 		if b.limitErr != nil {
@@ -142,8 +148,17 @@ func (b *arrangeBudget) reserveBytes(n uint64) {
 	b.bytes += n
 }
 
+// reserve charges n units of work ahead of the work itself, which polls for
+// cancellation as it runs. Under limits stated by WithBoundedLimits, which admit
+// the billions of units a large sort reserves, it makes one charge; otherwise no
+// charge exceeds 256 units.
 func (b *arrangeBudget) reserve(n uint64) {
 	if b == nil {
+		return
+	}
+	if b.customLimits && n > 0 {
+		b.step(0) // cancellation
+		b.spend(n)
 		return
 	}
 	for n > 0 {
@@ -176,6 +191,34 @@ func (b *arrangeBudget) reserveSort(n int) {
 		b.reserveBytes(uint64(n) * 64)
 	}
 	b.reserve(uint64(n) * uint64(n))
+}
+
+// chargedBatch is the most entries a loop of fixed-cost entries charges at once.
+// A loop that visits every entry charges each batch before it reads it, which
+// polls for cancellation once a batch and adds up to a charge for each entry.
+const chargedBatch = 256
+
+// stepBatches charges one unit for each of n entries that one test of their
+// common box rules out together.
+func (b *arrangeBudget) stepBatches(n int) {
+	if b == nil {
+		return
+	}
+	for ; n > 0; n -= chargedBatch {
+		b.stepBounded(uint64(min(n, chargedBatch)))
+	}
+}
+
+// stepKept charges n entries that a filter keeps in the list it reads, as
+// chargedAppend charges them.
+func (b *arrangeBudget) stepKept(n int) {
+	if b == nil || n == 0 {
+		return
+	}
+	if !b.snapshotClass {
+		b.reserveRecords(uint64(n))
+	}
+	b.stepBounded(uint64(n))
 }
 
 func firstBudget(budgets []*arrangeBudget) *arrangeBudget {

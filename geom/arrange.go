@@ -2003,6 +2003,10 @@ func (a *arranger) sampledCrossingsExplained(i, j int, events []xEvent) bool {
 	boxes := a.segBoxCache()
 	for _, ii := range a.sourceSegs[i] {
 		a.budget.step(1)
+		if !boxesOverlap(boxes[ii], sourceBoxes[j]) {
+			a.budget.stepBatches(len(a.sourceSegs[j]))
+			continue
+		}
 		for _, jj := range a.sourceSegs[j] {
 			a.budget.step(1)
 			if !boxesOverlap(boxes[ii], boxes[jj]) {
@@ -2590,9 +2594,14 @@ func polylineSegmentBox(a, b [2]float64) segBox {
 func polylinesMeetOnlyAtSharedVertices(pi [][2]float64, ci []int, iClosed bool, pj [][2]float64, cj []int, jClosed bool, budgets ...*arrangeBudget) bool {
 	budget := firstBudget(budgets)
 	boxesJ := make([]segBox, budget.preflight(len(pj)-1))
+	var boxJ segBox // of the whole polyline pj
 	for y := range boxesJ {
 		budget.step(1)
 		boxesJ[y] = polylineSegmentBox(pj[y], pj[y+1])
+		if y == 0 {
+			boxJ = boxesJ[0]
+		}
+		boxJ = boxJ.union(boxesJ[y])
 	}
 	shared := func(x, y int) bool {
 		for k := range ci {
@@ -2607,6 +2616,10 @@ func polylinesMeetOnlyAtSharedVertices(pi [][2]float64, ci []int, iClosed bool, 
 		budget.step(1)
 		si := tinySeg{ax: pi[x][0], ay: pi[x][1], bx: pi[x+1][0], by: pi[x+1][1]}
 		boxI := polylineSegmentBox(pi[x], pi[x+1])
+		if !boxesOverlap(boxI, boxJ) {
+			budget.stepBatches(len(boxesJ))
+			continue
+		}
 		for y := 0; y+1 < len(pj); y++ {
 			budget.step(1)
 			if !boxesOverlap(boxI, boxesJ[y]) {

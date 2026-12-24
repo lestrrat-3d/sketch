@@ -31,6 +31,12 @@ const broadPhaseRel = 1e-3
 // segBox is an axis-aligned bounding box, already expanded by a segment's reach.
 type segBox struct{ minX, minY, maxX, maxY float64 }
 
+// union returns the box around both boxes. A NaN bound stays NaN, and
+// boxesOverlap then rules nothing out on it.
+func (b segBox) union(c segBox) segBox {
+	return segBox{min(b.minX, c.minX), min(b.minY, c.minY), max(b.maxX, c.maxX), max(b.maxY, c.maxY)}
+}
+
 // segReach is tiny segment i's expansion beyond its raw chord bounding box: the
 // vertex-merge distance (which is what forEachMergedEnd welds two DIFFERENT
 // sources' endpoints within) plus broadPhaseRel times the segment's own chord
@@ -90,11 +96,7 @@ func (a *arranger) sourceBoxCache() []segBox {
 		box := boxes[segs[0]]
 		for _, si := range segs[1:] {
 			a.budget.step(1)
-			b := boxes[si]
-			box.minX = min(box.minX, b.minX)
-			box.minY = min(box.minY, b.minY)
-			box.maxX = max(box.maxX, b.maxX)
-			box.maxY = max(box.maxY, b.maxY)
+			box = box.union(boxes[si])
 		}
 		a.sourceBoxes[src] = box
 	}
@@ -263,27 +265,48 @@ func (a *arranger) forEachCandidatePair(
 	for _, idx := range order {
 		a.budget.step(1)
 		b := boxes[idx]
-		kept := active[:0]
-		for _, t := range active {
-			a.budget.step(1)
-			if boxes[t].maxX < b.minX {
-				continue
+		active = a.dropPassed(boxes, active, b.minX)
+		for batch := range slices.Chunk(active, chargedBatch) {
+			a.budget.step(uint64(len(batch)))
+			for _, t := range batch {
+				if boxesOverlap(b, boxes[t]) {
+					visit(min(idx, t), max(idx, t))
+				}
 			}
-			kept = chargedAppend(a.budget, kept, t)
-		}
-		active = kept
-		for _, t := range active {
-			a.budget.step(1)
-			if !boxesOverlap(b, boxes[t]) {
-				continue
-			}
-			lo, hi := idx, t
-			if lo > hi {
-				lo, hi = hi, lo
-			}
-			visit(lo, hi)
 		}
 		active = chargedAppend(a.budget, active, idx)
 	}
 	return active
+}
+
+// dropPassed removes from active, in place and in order, every segment whose box
+// ends before minX.
+func (a *arranger) dropPassed(boxes []segBox, active []int, minX float64) []int {
+	kept := 0
+	for at := 0; at < len(active); at += chargedBatch {
+		batch := active[at:min(at+chargedBatch, len(active))]
+		a.budget.step(uint64(len(batch)))
+		passed := 0
+		for _, t := range batch {
+			if boxes[t].maxX < minX {
+				passed++
+			}
+		}
+		a.budget.stepKept(len(batch) - passed)
+		if passed == 0 {
+			if kept != at {
+				copy(active[kept:], batch)
+			}
+			kept += len(batch)
+			continue
+		}
+		for _, t := range batch {
+			if boxes[t].maxX < minX {
+				continue
+			}
+			active[kept] = t
+			kept++
+		}
+	}
+	return active[:kept]
 }
