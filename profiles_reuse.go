@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"sync/atomic"
+	"weak"
 
 	"github.com/lestrrat-3d/sketch/geom"
 )
@@ -16,16 +17,36 @@ type keptArrangement struct {
 	arrangement *geom.Arrangement
 }
 
-// arrangementKeeper holds the one kept arrangement of a sketch. The sketch refers to
-// it by pointer, so a Sketch value can still be copied; a copy shares the keeper, which
-// is harmless because the kept value names no sketch and is matched on its whole input.
+// arrangementKeeper holds the one kept arrangement of a sketch, weakly: the garbage
+// collector may free it at any collection, and the next call then arranges again. A
+// strong reference would keep the whole scene's samples alive for as long as anyone
+// holds one [Profile] or [Entity], since each of them refers to its sketch. The reuse
+// is for calls that follow each other closely, which rarely have a collection between.
+//
+// The sketch refers to it by pointer, so a Sketch value can still be copied; a copy
+// shares the keeper, which is harmless because the kept value names no sketch and is
+// matched on its whole input.
 type arrangementKeeper struct {
-	last atomic.Pointer[keptArrangement]
+	last atomic.Pointer[weak.Pointer[keptArrangement]]
+}
+
+// load returns the kept arrangement, or nil when none was kept or it was collected.
+func (k *arrangementKeeper) load() *keptArrangement {
+	if ref := k.last.Load(); ref != nil {
+		return ref.Value()
+	}
+	return nil
+}
+
+func (k *arrangementKeeper) store(kept *keptArrangement) {
+	ref := weak.Make(kept)
+	k.last.Store(&ref)
 }
 
 // arrange returns the arrangement of the given curves, reusing the kept one when the
-// input is bit-identical to the input it was built from. The caller owns the result:
-// it shares no writable memory with the kept arrangement or with any other result.
+// input is bit-identical to the input it was built from and the garbage collector has
+// not freed it. The caller owns the result: it shares no writable memory with the kept
+// arrangement or with any other result.
 //
 // The input is compared in full rather than through [Sketch.Revision], so no hash
 // collision can return another drawing's regions. Every call that charges a budget
@@ -40,13 +61,13 @@ func (s *Sketch) arrange(curves []geom.Curve, closed []geom.ClosedCurve, faceGra
 	}
 	input, ok := arrangementInput(curves, closed, faceGraph)
 	if ok {
-		if kept := s.kept.last.Load(); kept != nil && slices.Equal(kept.input, input) {
+		if kept := s.kept.load(); kept != nil && slices.Equal(kept.input, input) {
 			return kept.arrangement.Clone()
 		}
 	}
 	arr := geom.Regions(curves, closed, opts...)
 	if ok {
-		s.kept.last.Store(&keptArrangement{input: input, arrangement: arr.Clone()})
+		s.kept.store(&keptArrangement{input: input, arrangement: arr.Clone()})
 	}
 	return arr
 }

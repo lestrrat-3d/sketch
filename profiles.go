@@ -328,10 +328,11 @@ type BoundaryEdge struct {
 // have subdivided is unknown.
 //
 // Every call returns new profiles that share no memory with an earlier result, so a
-// caller may change what it receives. The sketch keeps the last arrangement it built,
-// and a call on unchanged geometry reads its regions from that instead of arranging
-// the curves again; the result is the same either way. Calls may run at the same time
-// as each other, but not while the sketch is being changed.
+// caller may change what it receives. The sketch keeps the last arrangement it built
+// until the next garbage collection, and a call on unchanged geometry reads its
+// regions from that instead of arranging the curves again; the result is the same
+// either way. Calls may run at the same time as each other, but not while the sketch
+// is being changed.
 func (s *Sketch) Profiles() []*Profile {
 	return s.buildProfiles().profiles
 }

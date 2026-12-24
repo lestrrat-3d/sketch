@@ -59,8 +59,8 @@ type Sketch struct {
 	nextEntID          uint64            // monotonically increasing uid source; never rewound, never reused
 	snapshotGeneration uint64            // saturating generation for reference refresh and in-place loading
 
-	// kept holds the last uncharged arrangement and the exact input it came from (see
-	// profiles_reuse.go). It never changes a result, so reading profiles is still a
+	// kept weakly holds the last uncharged arrangement and the exact input it came from
+	// (see profiles_reuse.go). It never changes a result, so reading profiles is still a
 	// read of the sketch that is safe to run concurrently. It is set when the sketch is
 	// made and never reassigned by a read; nil keeps nothing.
 	kept *arrangementKeeper
