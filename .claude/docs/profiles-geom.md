@@ -722,12 +722,14 @@ Loops of fixed-cost entries charge up to 256 entries (`chargedBatch`) before rea
 the sweep's two loops over the active list, and each row that `sampledCrossingsExplained`
 or `polylinesMeetOnlyAtSharedVertices` rules out with one test against the other curve's
 box. Each batch checks for cancellation once. The totals MUST equal one charge for each
-entry, and a skipped row MUST be charged in full. Only a call that the caller's own
-budget refuses can have been charged a different amount than entry by entry.
-Under `geom.WithBoundedLimits`, `reserve` charges the whole reservation at once, because
-those limits admit sorts that reserve billions of units. In every other call one charge
-has at most 256 units. `geom/arrange_charged_batch_internal_test.go` compares the totals,
-the visits and the answers with entry-by-entry references.
+entry, and a skipped row MUST be charged in full. One charge has at most 256 units under
+every kind of limit, because a caller's budget may refuse larger ones.
+The filter of the active list (`dropPassed`) reads one kept entry on its own before each
+batch, and reads entry by entry when a batch might exceed the work or record limit. So a
+spent record limit stops it at the same entry as a charge for each entry would. Only a call
+that the caller's own budget refuses, or that ends at the work limit, can have been charged
+a different amount than entry by entry. `geom/arrange_charged_batch_internal_test.go`
+compares the totals, the visits and the answers with entry-by-entry references.
 
 `Regions` takes none and returns no error, so `Sketch.Profiles`, `Chains` and
 `Verify` accept any number of pairs. Their time and memory can then grow with the

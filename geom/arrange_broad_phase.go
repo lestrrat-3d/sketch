@@ -280,11 +280,28 @@ func (a *arranger) forEachCandidatePair(
 }
 
 // dropPassed removes from active, in place and in order, every segment whose box
-// ends before minX.
+// ends before minX. Each batch follows one kept entry that was charged on its own,
+// so a budget with no records left stops at that entry, before the batch is read.
+// A batch that the limits might refuse is charged entry by entry, which stops at
+// the entry that exceeds them.
 func (a *arranger) dropPassed(boxes []segBox, active []int, minX float64) []int {
-	kept := 0
-	for at := 0; at < len(active); at += chargedBatch {
-		batch := active[at:min(at+chargedBatch, len(active))]
+	kept := active[:0]
+	single := true
+	for len(active) > 0 {
+		batch := active[:min(chargedBatch, len(active))]
+		if single || !a.budget.admitsKept(len(batch)) {
+			t := active[0]
+			active = active[1:]
+			a.budget.step(1)
+			if boxes[t].maxX < minX {
+				continue
+			}
+			kept = chargedAppend(a.budget, kept, t)
+			single = false
+			continue
+		}
+		active = active[len(batch):]
+		single = true
 		a.budget.step(uint64(len(batch)))
 		passed := 0
 		for _, t := range batch {
@@ -294,19 +311,16 @@ func (a *arranger) dropPassed(boxes []segBox, active []int, minX float64) []int 
 		}
 		a.budget.stepKept(len(batch) - passed)
 		if passed == 0 {
-			if kept != at {
-				copy(active[kept:], batch)
-			}
-			kept += len(batch)
+			// Shifts the batch down over dropped entries; a no-op when none were.
+			kept = append(kept, batch...)
 			continue
 		}
 		for _, t := range batch {
 			if boxes[t].maxX < minX {
 				continue
 			}
-			active[kept] = t
-			kept++
+			kept = append(kept, t)
 		}
 	}
-	return active[:kept]
+	return kept
 }

@@ -75,12 +75,6 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 	if n > 256 {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
-	b.spend(n)
-}
-
-// spend checks n units of work against the limit, charges them in one call and
-// adds them to the total.
-func (b *arrangeBudget) spend(n uint64) {
 	workLimit, _, _ := b.limits()
 	if n > workLimit-b.spent {
 		if b.limitErr != nil {
@@ -148,17 +142,8 @@ func (b *arrangeBudget) reserveBytes(n uint64) {
 	b.bytes += n
 }
 
-// reserve charges n units of work ahead of the work itself, which polls for
-// cancellation as it runs. Under limits stated by WithBoundedLimits, which admit
-// the billions of units a large sort reserves, it makes one charge; otherwise no
-// charge exceeds 256 units.
 func (b *arrangeBudget) reserve(n uint64) {
 	if b == nil {
-		return
-	}
-	if b.customLimits && n > 0 {
-		b.step(0) // cancellation
-		b.spend(n)
 		return
 	}
 	for n > 0 {
@@ -207,6 +192,16 @@ func (b *arrangeBudget) stepBatches(n int) {
 	for ; n > 0; n -= chargedBatch {
 		b.stepBounded(uint64(min(n, chargedBatch)))
 	}
+}
+
+// admitsKept reports whether the limits leave room to read n entries and keep all
+// of them. The caller's own budget can still refuse.
+func (b *arrangeBudget) admitsKept(n int) bool {
+	if b == nil {
+		return true
+	}
+	work, records, _ := b.limits()
+	return 2*uint64(n) <= work-b.spent && (b.snapshotClass || uint64(n) <= records-b.records)
 }
 
 // stepKept charges n entries that a filter keeps in the list it reads, as
