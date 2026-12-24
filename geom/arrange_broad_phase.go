@@ -266,7 +266,7 @@ func (a *arranger) forEachCandidatePair(
 		a.budget.step(1)
 		b := boxes[idx]
 		active = a.dropPassed(boxes, active, b.minX)
-		for batch := range slices.Chunk(active, chargedBatch) {
+		for batch := range slices.Chunk(active, a.budget.scanBatch()) {
 			a.budget.step(uint64(len(batch)))
 			for _, t := range batch {
 				if boxesOverlap(b, boxes[t]) {
@@ -280,28 +280,22 @@ func (a *arranger) forEachCandidatePair(
 }
 
 // dropPassed removes from active, in place and in order, every segment whose box
-// ends before minX. Each batch follows one kept entry that was charged on its own,
-// so a budget with no records left stops at that entry, before the batch is read.
-// A batch that the limits might refuse is charged entry by entry, which stops at
-// the entry that exceeds them.
+// ends before minX. Under WithBatchedCharges it charges a batch before it reads it,
+// and the entries the batch keeps after, so a call whose records run out has read at
+// most one batch more than its records admit.
 func (a *arranger) dropPassed(boxes []segBox, active []int, minX float64) []int {
 	kept := active[:0]
-	single := true
-	for len(active) > 0 {
-		batch := active[:min(chargedBatch, len(active))]
-		if single || !a.budget.admitsKept(len(batch)) {
-			t := active[0]
-			active = active[1:]
+	if !a.budget.batches() {
+		for _, t := range active {
 			a.budget.step(1)
 			if boxes[t].maxX < minX {
 				continue
 			}
 			kept = chargedAppend(a.budget, kept, t)
-			single = false
-			continue
 		}
-		active = active[len(batch):]
-		single = true
+		return kept
+	}
+	for batch := range slices.Chunk(active, chargedBatch) {
 		a.budget.step(uint64(len(batch)))
 		passed := 0
 		for _, t := range batch {

@@ -30,6 +30,9 @@ type arrangeBudget struct {
 	// customLimits marks limits stated by WithBoundedLimits, where a zero
 	// limit allows nothing rather than selecting the default.
 	customLimits bool
+	// batched is set by WithBatchedCharges. It is never set with snapshotClass,
+	// whose entry point takes no options.
+	batched bool
 }
 
 const maxArrangementWork = 1 << 22
@@ -75,6 +78,12 @@ func (b *arrangeBudget) stepBounded(n uint64) {
 	if n > 256 {
 		panic(arrangeAbort{ErrUnsupportedLineScene})
 	}
+	b.spend(n)
+}
+
+// spend checks n units of work against the limit, charges them in one call and adds
+// them to the total.
+func (b *arrangeBudget) spend(n uint64) {
 	workLimit, _, _ := b.limits()
 	if n > workLimit-b.spent {
 		if b.limitErr != nil {
@@ -142,8 +151,15 @@ func (b *arrangeBudget) reserveBytes(n uint64) {
 	b.bytes += n
 }
 
+// reserve charges n units of work ahead of the work itself: in one charge under
+// WithBatchedCharges, otherwise in charges of at most 256 units.
 func (b *arrangeBudget) reserve(n uint64) {
 	if b == nil {
+		return
+	}
+	if b.batched && n > 0 {
+		b.step(0) // cancellation
+		b.spend(n)
 		return
 	}
 	for n > 0 {
@@ -178,41 +194,41 @@ func (b *arrangeBudget) reserveSort(n int) {
 	b.reserve(uint64(n) * uint64(n))
 }
 
-// chargedBatch is the most entries a loop of fixed-cost entries charges at once.
-// A loop that visits every entry charges each batch before it reads it, which
-// polls for cancellation once a batch and adds up to a charge for each entry.
+// chargedBatch is the most entries a loop of fixed-cost entries charges at once
+// under WithBatchedCharges. Such a loop charges each batch before it reads it, polls
+// for cancellation once a batch, and adds up to a charge for each entry.
 const chargedBatch = 256
 
-// stepBatches charges one unit for each of n entries that one test of their
-// common box rules out together.
-func (b *arrangeBudget) stepBatches(n int) {
+// batches reports whether loops of fixed-cost entries may charge in batches. A call
+// without a budget charges nothing, so it always may.
+func (b *arrangeBudget) batches() bool { return b == nil || b.batched }
+
+// scanBatch is the number of entries such a loop charges at once.
+func (b *arrangeBudget) scanBatch() int {
+	if b.batches() {
+		return chargedBatch
+	}
+	return 1
+}
+
+// stepEach charges one unit for each of n entries that one test of their common box
+// rules out together. The charges are the ones that testing each entry would make.
+func (b *arrangeBudget) stepEach(n int) {
 	if b == nil {
 		return
 	}
-	for ; n > 0; n -= chargedBatch {
-		b.stepBounded(uint64(min(n, chargedBatch)))
+	for size := b.scanBatch(); n > 0; n -= size {
+		b.stepBounded(uint64(min(n, size)))
 	}
 }
 
-// admitsKept reports whether the limits leave room to read n entries and keep all
-// of them. The caller's own budget can still refuse.
-func (b *arrangeBudget) admitsKept(n int) bool {
-	if b == nil {
-		return true
-	}
-	work, records, _ := b.limits()
-	return 2*uint64(n) <= work-b.spent && (b.snapshotClass || uint64(n) <= records-b.records)
-}
-
-// stepKept charges n entries that a filter keeps in the list it reads, as
-// chargedAppend charges them.
+// stepKept charges n entries of a batch that a filter keeps in the list it reads.
+// The totals are those of one chargedAppend for each entry.
 func (b *arrangeBudget) stepKept(n int) {
 	if b == nil || n == 0 {
 		return
 	}
-	if !b.snapshotClass {
-		b.reserveRecords(uint64(n))
-	}
+	b.reserveRecords(uint64(n))
 	b.stepBounded(uint64(n))
 }
 

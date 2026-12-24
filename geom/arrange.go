@@ -126,6 +126,7 @@ func regionsBounded(ctx context.Context, curves []Curve, closed []ClosedCurve,
 		budget.workLimit, budget.recordLimit, budget.byteLimit = l.work, l.records, l.bytes
 		budget.customLimits = true
 	}
+	budget.batched = cfg.batched
 	if snapshot {
 		budget.workLimit, budget.recordLimit, budget.byteLimit = 1<<25, 1<<18, 1<<26
 		budget.snapshotClass = true
@@ -260,6 +261,7 @@ type arrangeConfig struct {
 	segsPerTurn int     // 0 => adaptive from the scene scale
 	faceGraph   bool    // publish Arrangement.FaceGraph
 	limits      *boundedLimits
+	batched     bool // charge RegionsBounded in batches
 }
 
 type boundedLimits struct{ work, records, bytes uint64 }
@@ -272,6 +274,21 @@ func WithBoundedLimits(work, records, bytes uint64) Option {
 	return func(c *arrangeConfig) {
 		c.limits = &boundedLimits{work: work, records: records, bytes: bytes}
 	}
+}
+
+// WithBatchedCharges lets [RegionsBounded] combine work charges, so that it calls
+// the charge callback less often. Use it only when the callback enforces plain
+// totals: it adds up what it is charged and refuses once a total would pass its
+// limit, whatever the size or order of the charges. The totals of a successful call,
+// and so the totals that admit it, are the same with and without this option.
+//
+// A charge may then cover any amount of work. A scan charges up to 256 entries
+// before it reads them, and charges the records of the entries it keeps after, so it
+// can read up to 256 entries before a record limit stops it. When more than one
+// limit is too low, the option may change which of them is reported, and a refused
+// call may have charged a different amount. [Regions] ignores this option.
+func WithBatchedCharges() Option {
+	return func(c *arrangeConfig) { c.batched = true }
 }
 
 // WithVertexMerge overrides the distance below which two arrangement points are
@@ -2004,7 +2021,7 @@ func (a *arranger) sampledCrossingsExplained(i, j int, events []xEvent) bool {
 	for _, ii := range a.sourceSegs[i] {
 		a.budget.step(1)
 		if !boxesOverlap(boxes[ii], sourceBoxes[j]) {
-			a.budget.stepBatches(len(a.sourceSegs[j]))
+			a.budget.stepEach(len(a.sourceSegs[j]))
 			continue
 		}
 		for _, jj := range a.sourceSegs[j] {
@@ -2617,7 +2634,7 @@ func polylinesMeetOnlyAtSharedVertices(pi [][2]float64, ci []int, iClosed bool, 
 		si := tinySeg{ax: pi[x][0], ay: pi[x][1], bx: pi[x+1][0], by: pi[x+1][1]}
 		boxI := polylineSegmentBox(pi[x], pi[x+1])
 		if !boxesOverlap(boxI, boxJ) {
-			budget.stepBatches(len(boxesJ))
+			budget.stepEach(len(boxesJ))
 			continue
 		}
 		for y := 0; y+1 < len(pj); y++ {

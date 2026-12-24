@@ -715,21 +715,25 @@ bytes and work before the list is allocated. A `ProfileBudget` that implements
 including the arranger's own (`geom.WithBoundedLimits`). Under such limits a record and
 256 bytes are charged per pair while the sweep counts them, in batches of 256, the pairs
 are listed before `analyticPrepass` (except in a scene of circles only), and loop
-containment is charged per loop and per profile. NEVER change the total a budget without
-`ProfileLimiter` is charged.
+containment is charged per loop and per profile.
 
-Loops of fixed-cost entries charge up to 256 entries (`chargedBatch`) before reading them:
-the sweep's two loops over the active list, and each row that `sampledCrossingsExplained`
-or `polylinesMeetOnlyAtSharedVertices` rules out with one test against the other curve's
-box. Each batch checks for cancellation once. The totals MUST equal one charge for each
-entry, and a skipped row MUST be charged in full. One charge has at most 256 units under
-every kind of limit, because a caller's budget may refuse larger ones.
-The filter of the active list (`dropPassed`) reads one kept entry on its own before each
-batch, and reads entry by entry when a batch might exceed the work or record limit. So a
-spent record limit stops it at the same entry as a charge for each entry would. Only a call
-that the caller's own budget refuses, or that ends at the work limit, can have been charged
-a different amount than entry by entry. `geom/arrange_charged_batch_internal_test.go`
-compares the totals, the visits and the answers with entry-by-entry references.
+Batched charges are opt-in: `geom.WithBatchedCharges`, or a `ProfileBudget` whose
+`ProfileBatcher` answers true. Only a budget that enforces plain totals may opt in.
+- Without the opt-in, NEVER change the order or size of any charge, or the work done between
+  two charges. A caller's budget may refuse a charge by its size or by what came before it.
+  A row that one box test rules out is still charged one unit for each entry (`stepEach`).
+- With the opt-in, loops of fixed-cost entries charge up to 256 entries (`chargedBatch`)
+  before reading them: the sweep's two loops over the active list, and each row that
+  `sampledCrossingsExplained` or `polylinesMeetOnlyAtSharedVertices` rules out with one test
+  against the other curve's box. Each batch checks for cancellation once. `reserve` makes one
+  charge of any size, because it reads nothing. `dropPassed` charges the entries a batch
+  keeps after reading the batch, so it can read up to 256 entries before a record limit
+  stops it.
+- The totals of a successful call MUST be equal in both modes. When more than one limit is too
+  low, the opt-in may change which of them is reported.
+
+`geom/arrange_charged_batch_internal_test.go` compares both modes with entry-by-entry
+references.
 
 `Regions` takes none and returns no error, so `Sketch.Profiles`, `Chains` and
 `Verify` accept any number of pairs. Their time and memory can then grow with the
