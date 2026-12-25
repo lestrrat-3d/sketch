@@ -141,7 +141,9 @@ the curve's own endpoint.
 Use `s.CertifyLineLineJunction(left, right)` for the walked end of one
 `BoundaryEdge` and start of the next when a consumer needs an exact crossing
 point. It succeeds only for two distinct lines from one live arrangement whose
-four incident fragments all carry one analytic crossing event. It refuses a
+four incident fragments all carry one analytic crossing event. The four are counted
+before loose ends are dropped, so a line that reaches past an outline it cuts still
+gives a certified corner. It refuses a
 sampled contact, a third source at the vertex, a merged nearby event, a stale
 sketch revision, a changed public edge field, and a crossing whose exact rational
 coordinates cannot be represented in binary64. The method solves the intersection from the source

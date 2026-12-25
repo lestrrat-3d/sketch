@@ -29,7 +29,8 @@ func crossingAtVertex(b cut, exact bool, verts *vertexTable, v int) *LineLineCro
 // certifyLineLineCrossings only retains a token when the graph vertex has four
 // incident fragments, two from each event source, all carrying that same token.
 // A sampled cut, source endpoint, third line, or nearby analytic event merged by
-// the vertex table removes the token from every incident edge.
+// the vertex table removes the token from every incident edge. It runs before
+// prune, so a crossing keeps its token when prune then drops a loose end of it.
 func (a *arranger) certifyLineLineCrossings() {
 	anyCrossing := false
 	for _, e := range a.edges {
