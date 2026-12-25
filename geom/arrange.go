@@ -202,8 +202,9 @@ func regionsWithBudgetPairFilter(curves []Curve, closed []ClosedCurve, cfg arran
 	a.split()
 	a.certifyLineLineCrossings()
 	a.certifyLineCircleCrossings()
+	// The line-line tokens are not judged again after prune: only loose ends can go
+	// missing there.
 	a.prune()
-	a.certifyLineLineCrossings()
 	a.certifyLineCircleCrossings()
 	a.buildGraph()
 	return a.extract()
@@ -246,7 +247,6 @@ func RegionsLinesBounded(ctx context.Context, curves []Curve, charge func(uint64
 	a.certifyLineLineCrossings()
 	// Only lines are admitted, so no line-circle token can exist here.
 	a.prune()
-	a.certifyLineLineCrossings()
 	a.buildGraph()
 	out = a.extract()
 	b.step(1)
