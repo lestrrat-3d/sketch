@@ -105,6 +105,12 @@ type Profile struct {
 	unionRegionIndices   []int
 	junctionPublication  *junctionPublication
 	junctionProfileIndex int
+	// scene is what an uncharged build read the regions from, and built the private
+	// copy of this region that [Profile.AsBuilt] answers from.
+	scene *regionScene
+	built *Profile
+	// kept is the region in the kept arrangement, until keepBuilt has read it.
+	kept *geom.Region
 }
 
 // UnionRegionIndices returns the positions in Sketch.Profiles used to build
@@ -334,7 +340,11 @@ type BoundaryEdge struct {
 // either way. Calls may run at the same time as each other, but not while the sketch
 // is being changed.
 func (s *Sketch) Profiles() []*Profile {
-	return s.buildProfiles().profiles
+	profiles := s.buildProfiles().profiles
+	for _, p := range profiles {
+		p.keepBuilt()
+	}
+	return profiles
 }
 
 // ProfilesContext builds profiles with cancellation and shared accounting.
@@ -503,41 +513,10 @@ func (s *Sketch) buildProfilesAccounted(ctx context.Context,
 	return s.buildProfilesAccountedSnapshot(ctx, charge, nil, false, nil, false)
 }
 
-func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
-	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool,
-	limits *profileLimits, batched bool) (sketchArrangement, error) {
-	var used uint64
-	takeLimit := uint64(1 << 16)
-	if limits != nil {
-		takeLimit = limits.work
-	}
-	take := func(n uint64) error {
-		if charge == nil {
-			return nil
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if n > takeLimit-used {
-			return geom.ErrUnsupportedLineScene
-		}
-		for n > 0 {
-			part := min(n, 256)
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := charge(part, 0, 0); err != nil {
-				return err
-			}
-			used += part
-			n -= part
-		}
-		return nil
-	}
-	var curves []geom.Curve
-	var closed []geom.ClosedCurve
-	var openEnts, closedEnts []Entity
-
+// regionInput converts the sketch's non-construction entities to the input of [geom.Regions]. The k-th curve comes from
+// openEnts[k] and the k-th closed curve from closedEnts[k].
+func (s *Sketch) regionInput(take func(uint64) error) (curves []geom.Curve, closed []geom.ClosedCurve,
+	openEnts, closedEnts []Entity, err error) {
 	// Share one geom.Point per sketch point so entities meeting at a shared
 	// point connect in the arrangement (the natural state of shared-point
 	// geometry); coincident-but-unshared points stay distinct.
@@ -553,7 +532,7 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 
 	for _, e := range s.ents {
 		if err := take(3); err != nil {
-			return sketchArrangement{}, err
+			return nil, nil, nil, nil, err
 		}
 		if e.IsConstruction() {
 			continue
@@ -634,6 +613,44 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 			closedEnts = append(closedEnts, t)
 		}
 	}
+	return curves, closed, openEnts, closedEnts, nil
+}
+
+func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
+	charge, captureCharge func(work, records, bytes uint64) error, snapshot bool,
+	limits *profileLimits, batched bool) (sketchArrangement, error) {
+	var used uint64
+	takeLimit := uint64(1 << 16)
+	if limits != nil {
+		takeLimit = limits.work
+	}
+	take := func(n uint64) error {
+		if charge == nil {
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if n > takeLimit-used {
+			return geom.ErrUnsupportedLineScene
+		}
+		for n > 0 {
+			part := min(n, 256)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := charge(part, 0, 0); err != nil {
+				return err
+			}
+			used += part
+			n -= part
+		}
+		return nil
+	}
+	curves, closed, openEnts, closedEnts, err := s.regionInput(take)
+	if err != nil {
+		return sketchArrangement{}, err
+	}
 
 	entityFor := func(srcIndex int) Entity {
 		if srcIndex < len(openEnts) {
@@ -643,8 +660,13 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 	}
 
 	var arr *geom.Arrangement
+	var kept *keptArrangement
+	var scene *regionScene
 	if charge == nil {
-		arr = s.arrange(curves, closed, len(s.loops) > 0)
+		arr, kept = s.arrange(curves, closed, len(s.loops) > 0)
+		if kept != nil {
+			scene = s.kept.sceneOf(kept.input, openEnts, closedEnts, s.loops)
+		}
 	} else {
 		var opts []geom.Option
 		if len(s.loops) > 0 {
@@ -716,6 +738,10 @@ func (s *Sketch) buildProfilesAccountedSnapshot(ctx context.Context,
 			revision:             rev,
 			junctionPublication:  publication,
 			junctionProfileIndex: len(profiles),
+			scene:                scene,
+		}
+		if kept != nil {
+			p.kept = kept.arrangement.Regions[len(profiles)]
 		}
 		var seen map[Entity]struct{}
 		if snapshot {

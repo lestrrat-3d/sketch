@@ -868,6 +868,7 @@ func (s *Sketch) Verify(ctx context.Context, options ...VerifyOption) *Verificat
 		rep.Profiles = arrangement.profiles
 		rep.ProfilesValid = !arrangement.degenerate
 		for _, p := range arrangement.profiles {
+			p.keepBuilt()
 			if !p.Valid {
 				rep.InvalidProfiles = append(rep.InvalidProfiles, p)
 				rep.ProfilesValid = false

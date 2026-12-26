@@ -28,6 +28,9 @@ type keptArrangement struct {
 // matched on its whole input.
 type arrangementKeeper struct {
 	last atomic.Pointer[weak.Pointer[keptArrangement]]
+	// scene is the input of the last build, held strongly: it has no samples, and the
+	// profiles of repeated calls share it.
+	scene atomic.Pointer[regionScene]
 }
 
 // load returns the kept arrangement, or nil when none was kept or it was collected.
@@ -50,26 +53,30 @@ func (k *arrangementKeeper) store(kept *keptArrangement) {
 //
 // The input is compared in full rather than through [Sketch.Revision], so no hash
 // collision can return another drawing's regions. Every call that charges a budget
-// bypasses this and arranges again.
-func (s *Sketch) arrange(curves []geom.Curve, closed []geom.ClosedCurve, faceGraph bool) *geom.Arrangement {
+// bypasses this and arranges again. The second result is the kept arrangement with its
+// input, which nobody may write to. It is nil when the sketch keeps nothing or the input
+// holds a curve type [arrangementInput] does not know.
+func (s *Sketch) arrange(curves []geom.Curve, closed []geom.ClosedCurve, faceGraph bool) (*geom.Arrangement, *keptArrangement) {
 	var opts []geom.Option
 	if faceGraph {
 		opts = append(opts, geom.WithFaceGraph())
 	}
 	if s.kept == nil {
-		return geom.Regions(curves, closed, opts...)
+		return geom.Regions(curves, closed, opts...), nil
 	}
 	input, ok := arrangementInput(curves, closed, faceGraph)
 	if ok {
 		if kept := s.kept.load(); kept != nil && slices.Equal(kept.input, input) {
-			return kept.arrangement.Clone()
+			return kept.arrangement.Clone(), kept
 		}
 	}
 	arr := geom.Regions(curves, closed, opts...)
-	if ok {
-		s.kept.store(&keptArrangement{input: input, arrangement: arr.Clone()})
+	if !ok {
+		return arr, nil
 	}
-	return arr
+	kept := &keptArrangement{input: input, arrangement: arr.Clone()}
+	s.kept.store(kept)
+	return arr, kept
 }
 
 // arrangementInput writes everything [geom.Regions] reads from its input as one word

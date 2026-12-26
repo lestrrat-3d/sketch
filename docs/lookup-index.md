@@ -51,6 +51,7 @@ It omits tests, examples, internal commands and tooling.
 | `plane.go` | ErrForeignPlane, ErrPlaneInUse, ErrStandardDatum, ErrPlaneRemoved, ErrNotOffsetPlane, Plane, Plane.Name, Plane.SetName, Plane.ID, Plane.Frame |
 | `png.go` | PNGOption, WithScale, Sketch.PNG |
 | `probe.go` | ErrUnderconstrained, ProbeOption, WithRestarts, WithSeed, Configuration, Configuration.PointXY, Configuration.Apply, ProbeResult, ProbeResult.Ambiguous, Sketch.ProbeConfigurations |
+| `profile_built.go` | Profile.AsBuilt |
 | `profile_junction_line_arc_quarter.go` | JunctionCharge, JunctionRawVisit, JunctionRootProof, JunctionWork, JunctionDecline, JunctionDeclineSink, JunctionOccurrence, QuarterArcJunction, QuarterArcJunction.Sources |
 | `profile_junction_line_arc_quarter.go` | QuarterArcJunction.Point, QuarterArcJunction.Parameters, QuarterArcJunction.Branch, QuarterArcJunction.Occurrences, Sketch.CertifyQuarterArcJunctions |
 | `profile_junction_line_circle.go` | ErrJunctionWorkLimit, ErrInvalidJunctionContext, RationalBracket, RationalBracket.Bounds, JunctionSourceKind, JunctionLine, JunctionCircle, JunctionArc, JunctionSource |

@@ -750,7 +750,7 @@ func circularAnchorAngle(c Circular) float64 {
 // deterministic regardless of the arrangement walk order.
 func (s *Sketch) writeProfileFill(sb *svgWriter, tx, ty func(float64) float64) {
 	var valid []*Profile
-	for _, p := range s.Profiles() {
+	for _, p := range s.buildProfiles().profiles {
 		if p.Valid && !p.SelfIntersecting {
 			valid = append(valid, p)
 		}

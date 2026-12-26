@@ -25,8 +25,7 @@ func (s *Sketch) UnionProfiles(indices ...int) (*Profile, error) {
 	if len(indices) < 2 {
 		return nil, errUnionTooFew
 	}
-	profiles := s.Profiles()
-	return s.unionProfileCells(profiles, indices...)
+	return s.unionProfileCells(s.buildProfiles().profiles, indices...)
 }
 
 var errUnionTooFew = errors.New("sketch: a profile union needs at least two regions")
@@ -126,6 +125,8 @@ func (s *Sketch) unionProfileCellsChecked(profiles []*Profile, poll func(), indi
 		seen[edge.Entity] = struct{}{}
 		out.Entities = append(out.Entities, edge.Entity)
 	}
+	out.scene = profiles[selected[0]].scene
+	out.keepBuilt()
 	return out, nil
 }
 
