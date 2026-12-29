@@ -34,8 +34,7 @@ gh workflow run private-run.yml --ref main -f sketch_test_ref=<40-char SHA> -f j
   line), committed on that branch.
 - Logs are public. A passing run prints elapsed seconds and test counts or benchmark averages; a failing one prints
   only that it failed. To see why, run locally.
-- The job uses the `private-run` environment, limited to `main` in the repository settings, and its secret
-  `PRIVATE_RUN_APP_PRIVATE_KEY`. It refuses re-runs and debug logging.
+- The job uses the same App ID and key as CI. It refuses re-runs and debug logging.
 - NEVER add output, artifacts, caches or summaries derived from the private tree, or private names in the workflow, its
   inputs or its PRs.
 
