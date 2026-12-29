@@ -20,6 +20,23 @@ git -C .tmp/sketch-test archive HEAD | tar -x -C .
 - Edit tests in a `sketch-test` worktree, commit and push there, then bump `.github/private-tests-ref` in the sketch change.
 - NEVER commit a test file here. Gitignore blocks it → leave it blocked.
 
+## Running a test commit on public runners
+
+`.github/workflows/private-run.yml` runs one pushed `sketch-test` commit against `main`, without spending private Actions
+minutes.
+
+```sh
+gh workflow run private-run.yml --ref main -f sketch_test_ref=<40-char SHA> -f job=test   # or test-race, bench
+```
+
+- The commit must be on a `sketch-test` branch; that branch MUST carry no workflow YAML.
+- Narrow the run with `.measure/run` (one `-run` or `-bench` pattern) and `.measure/packages` (one `./path` pattern per
+  line), committed on that branch.
+- Logs are public. The job prints pass or fail, elapsed seconds, and test counts or benchmark averages. To see why it
+  failed, run locally.
+- NEVER add output, artifacts, caches or summaries derived from the private tree, or private names in the workflow, its
+  inputs or its PRs.
+
 ## CI
 
 - Jobs `lint`, `test`, `verify` and proofs `trace` run `.github/actions/private-tests` before use of tests.
